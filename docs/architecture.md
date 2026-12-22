@@ -21,7 +21,7 @@ The current executable validates configuration and exits. The entry point constr
 | [internal/app](../internal/app) | Startup checks and reporting successful validation after the entire file passes |
 | [internal/observability](../internal/observability) | JSON logger construction with an injected writer |
 | [internal/config](../internal/config) | Typed YAML settings, environment expansion and local validation |
-| [internal/source/postgres](../internal/source/postgres) | Owns the SQL and logical replication connections for one connector |
+| [internal/source/postgres](../internal/source/postgres) | Owns the connector’s SQL and replication sessions and checks the insert-only publication |
 | [configs](../configs) | Example connector configuration shared with the tests |
 | [dev](../dev) | Local database initialization and the rollback check for [Compose](../compose.yaml) |
 | [examples/sql](../examples/sql) | Application SQL shared by the guide and the rollback check |
@@ -48,7 +48,24 @@ The caller supplies a context for startup. If the second connection fails or sta
 
 After a successful open, the caller owns the pair. Stop using both sessions before closing them. Closing attempts both sessions and can be repeated. The startup context does not manage their lifetime.
 
-The CLI still validates configuration offline. Publication and slot management, WAL consumption and feedback are planned for subsequent issues.
+The CLI still validates configuration offline. Slot management, WAL consumption and feedback are planned for subsequent issues.
+
+## Outbox publication
+
+The adapter exposes [Connections.EnsurePublication](../internal/source/postgres/publication.go) as an explicit operation on the SQL session. It takes the configured publication name and schema-qualified outbox table. Opening sessions alone does not change the database.
+
+| State at startup | Result |
+| --- | --- |
+| Missing publication | Create it for the configured table with `publish = 'insert'`. Verify the catalog in the same transaction before committing. |
+| Compatible publication | Reuse it without changing its definition, owner or object ID. |
+| Incompatible publication | Return an error. The operator can select another publication or correct the existing definition separately. |
+| Missing table or insufficient privileges | Report the failed prerequisite without exposing the DSN. No new publication is committed. |
+
+A compatible publication explicitly lists one ordinary table, publishes every inserted row and includes all columns. The adapter rejects row filters, explicit column lists, other operations, extra tables, schema-wide and database-wide publications. A partitioned parent implicitly includes future partitions, so it is excluded from this single-table contract.
+
+The catalog checks use PostgreSQL 15+ publication metadata and are tested on PostgreSQL 17. Standard identifiers are limited to 63 bytes each. If the connector role lacks the `CREATE` privilege on the database or does not own the table, have the owner provision the publication first. See [PostgreSQL CREATE PUBLICATION](https://www.postgresql.org/docs/17/sql-createpublication.html) and the [local fixture](../dev/postgres/init.sql).
+
+The [integration suite](development.md#postgresql-connection-check) exercises creation, reuse and rejection. The adapter never issues `ALTER PUBLICATION` or `DROP PUBLICATION` during setup.
 
 ## Atomic write
 

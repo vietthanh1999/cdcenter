@@ -6,6 +6,8 @@
 
 **Connector** — One configured path from a PostgreSQL outbox to Kafka.
 
+**Publication** — A PostgreSQL definition that selects the tables and operations available to logical replication. CDCenter expects inserts from one outbox table.
+
 **Checkpoint** — The latest consecutive transaction boundary the relay can safely acknowledge to PostgreSQL.
 
 **Replay** — Redelivery of a previously recorded event with its original identity.

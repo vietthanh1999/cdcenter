@@ -9,7 +9,7 @@ The CLI accepts one YAML mapping. Start with the [tested example](../configs/exa
 | `source.type` | Use `postgres`. |
 | `source.dsn` | Nonblank connection string. Supply it via `${POSTGRES_DSN}`. |
 | `source.slot` | Nonblank logical slot name. |
-| `source.publication` | Nonblank publication name. |
+| `source.publication` | Nonblank publication name. See [database-side checks](architecture.md#outbox-publication) for the insert-only contract. |
 | `source.table` | One schema-qualified outbox table, for example `public.outbox_events`. |
 | `outbox.id` | Application event ID column. |
 | `outbox.aggregate_type` | Aggregate type column used for topic routing. |
@@ -35,4 +35,4 @@ The CLI accepts one YAML mapping. Start with the [tested example](../configs/exa
 
 Schema, table and column names use simple identifiers beginning with an ASCII letter or underscore followed by letters, digits or underscores. The CLI resolves `${NAME}` in YAML values before validation. Leave numeric and boolean references unquoted. Unset variables stop loading.
 
-**Migration from the earlier draft.** Replace `source.tables` with a single `source.table`, add the `outbox` mappings, and replace table-based topic and primary-key routing. There is no direct CDC mode. Validation is local. Actual column compatibility, permissions and publication membership must be checked when the source connects.
+**Migration from the earlier draft.** Replace `source.tables` with a single `source.table`, add the `outbox` mappings, and replace table-based topic and primary-key routing. There is no direct CDC mode. Validation is local. The adapter checks publication scope separately on its SQL session. The CLI does not check database permissions or actual column compatibility.
