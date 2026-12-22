@@ -8,6 +8,8 @@
 
 **Publication** — A PostgreSQL definition that selects the tables and operations available to logical replication. CDCenter expects inserts from one outbox table.
 
+**Logical replication slot** — A named PostgreSQL resource that tracks a consumer’s progress and retains required WAL within server limits. Slot names are unique across a cluster.
+
 **Checkpoint** — The latest consecutive transaction boundary the relay can safely acknowledge to PostgreSQL.
 
 **Replay** — Redelivery of a previously recorded event with its original identity.

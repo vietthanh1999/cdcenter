@@ -40,7 +40,7 @@ The [documentation workflow](../.github/workflows/docs.yml) also runs `make docs
 | `make fmt` | Format Go sources. |
 | `make race` | Run the Go race detector. |
 | `make docs-check` | Run documentation tests without cached results. |
-| `make postgres-check` | Start PostgreSQL and test SQL, replication connections and outbox publications with the race detector. |
+| `make postgres-check` | Start PostgreSQL and test SQL, replication connections, outbox publications and logical slots with the race detector. |
 | `make dev-check` | Start the local stack and run the transaction checks. |
 | `make dev-down` | Stop the local stack while retaining volumes. |
 
@@ -48,9 +48,11 @@ The [documentation workflow](../.github/workflows/docs.yml) also runs `make docs
 
 Run `make postgres-check` with Docker Compose and a Go toolchain supporting the race detector. The target starts only the PostgreSQL fixture, waits for readiness and runs the integration tests on the loopback port. To avoid a port conflict, use `CDC_POSTGRES_PORT=25432 make postgres-check`.
 
-The tests use a SQL query and the replication command `IDENTIFY_SYSTEM` to check two independent sessions. They exercise repeated close, startup failure and cancellation. No replication slot is created and no Kafka broker is required. The local target leaves PostgreSQL running for reuse. Run `make dev-down` to stop the project services when finished.
+The tests use a SQL query and the replication command `IDENTIFY_SYSTEM` to check two independent sessions. They exercise repeated close, startup failure and cancellation. No Kafka broker is required. The local target leaves PostgreSQL running for reuse. Run `make dev-down` to stop the project services when finished.
 
 The [publication tests](../internal/source/postgres/publication_integration_test.go) use the disposable Compose database. They create uniquely named publications, exercise reuse and missing privileges with a restricted SQL role, and verify rejection of mismatched tables, filters, projections and operations. They also verify rollback for a partitioned parent. Cleanup removes only the test objects. Keep these tests on a local fixture.
+
+The [slot tests](../internal/source/postgres/slot_integration_test.go) create uniquely named slots on the same fixture. They advance a test slot, generate additional WAL, reopen the slot through a new connection and compare the saved position. They also check physical slot conflicts and a live replication consumer. Only the test harness advances and drops its own slots. The [unit tests](../internal/source/postgres/slot_test.go) cover invalidation and unsafe WAL states without forcing WAL loss on a running server.
 
 ## Local PostgreSQL and Kafka
 

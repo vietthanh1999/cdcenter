@@ -21,7 +21,7 @@ The current executable validates configuration and exits. The entry point constr
 | [internal/app](../internal/app) | Startup checks and reporting successful validation after the entire file passes |
 | [internal/observability](../internal/observability) | JSON logger construction with an injected writer |
 | [internal/config](../internal/config) | Typed YAML settings, environment expansion and local validation |
-| [internal/source/postgres](../internal/source/postgres) | Owns the connector’s SQL and replication sessions and checks the insert-only publication |
+| [internal/source/postgres](../internal/source/postgres) | Manages SQL and replication sessions, insert-only publications and logical slots |
 | [configs](../configs) | Example connector configuration shared with the tests |
 | [dev](../dev) | Local database initialization and the rollback check for [Compose](../compose.yaml) |
 | [examples/sql](../examples/sql) | Application SQL shared by the guide and the rollback check |
@@ -50,7 +50,7 @@ The caller supplies a context for startup. If the second connection fails or sta
 
 After a successful open, the caller owns the pair. Stop using both sessions before closing them. Closing attempts both sessions and can be repeated. The startup context does not manage their lifetime.
 
-The CLI still validates configuration offline. Slot management, WAL consumption and feedback are planned for subsequent issues.
+The CLI still validates configuration offline. WAL consumption and feedback are planned for subsequent issues.
 
 ## Outbox publication
 
@@ -68,6 +68,21 @@ A compatible publication explicitly lists one ordinary table, publishes every in
 The catalog checks use PostgreSQL 15+ publication metadata and are tested on PostgreSQL 17. Standard identifiers are limited to 63 bytes each. If the connector role lacks the `CREATE` privilege on the database or does not own the table, have the owner provision the publication first. See [PostgreSQL CREATE PUBLICATION](https://www.postgresql.org/docs/17/sql-createpublication.html) and the [local fixture](../dev/postgres/init.sql).
 
 The [integration suite](development.md#postgresql-connection-check) exercises creation, reuse and rejection. The adapter never issues `ALTER PUBLICATION` or `DROP PUBLICATION` during setup.
+
+## Logical replication slot
+
+The [slot adapter](../internal/source/postgres/slot.go) separates first setup from recovery. Opening connections or running the CLI creates no slot. Use one persistent slot per connector. Slot names are cluster-wide and must match `[a-z0-9_]{1,63}`.
+
+| Operation | Missing slot | Existing slot |
+| --- | --- | --- |
+| `Connections.EnsureSlot` during initial provisioning | Create a persistent logical slot with `pglogrepl` and `pgoutput` on the replication session, without exporting a snapshot. Recheck the catalog. | Validate and return the saved position. |
+| `Connections.SlotPosition` during recovery | Return `ErrSlotMissing`. Stop and reconcile history. | Validate and return the saved position. |
+
+Both operations read [pg_replication_slots](https://www.postgresql.org/docs/17/view-pg-replication-slots.html) on the SQL session. The return value is `confirmed_flush_lsn`, the consumer’s confirmed position. PostgreSQL uses `restart_lsn` to track WAL retention. The adapter never advances, drops or resets a slot.
+
+- Require an inactive, persistent logical slot for the connected database using `pgoutput`. Resolve conflicting consumers before retrying. Inspection does not reserve the slot for a future stream.
+- Require a restart position, a nonzero confirmed position and WAL status `reserved` or `extended`. Treat `unreserved` as unsafe even if the files are still present. Check invalidation, conflicts and standby synchronization where the server exposes them.
+- Provide replication privileges and sufficient slot capacity. Monitor retained WAL even when the connector is offline. If a previously used slot disappears or becomes invalid, reconcile retained outbox events before explicitly provisioning a replacement. A new slot cannot recover earlier events.
 
 ## Atomic write
 
