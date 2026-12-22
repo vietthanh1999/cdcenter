@@ -4,3 +4,4 @@
 
 # Local output of go build ./cmd/cdc
 /cdc
+/bin/

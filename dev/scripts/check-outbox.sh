@@ -1,11 +1,11 @@
 #!/bin/sh
 # Exercise the real payment statement without changing the seeded order.
 set -eu
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 
 docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
 
-payment=$(cat dev/pay-order.sql)
+payment=$(cat examples/sql/pay-order.sql)
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U cdc -d commerce <<SQL
 CREATE FUNCTION pg_temp.check_order(expected_status text, expected_events bigint)
 RETURNS void LANGUAGE plpgsql AS \$\$
