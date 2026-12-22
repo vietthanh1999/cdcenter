@@ -1,0 +1,174 @@
+// Package docs_test verifies the public guides against the repository checkout.
+package docs_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/vietthanh1999/cdcenter/internal/cli"
+	"github.com/vietthanh1999/cdcenter/internal/config"
+)
+
+const root = "../.."
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(root, path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func block(t *testing.T, file, language string) string {
+	t.Helper()
+	_, body, ok := strings.Cut(read(t, file), "```"+language+"\n")
+	code, _, found := strings.Cut(body, "\n```")
+	if !ok || !found {
+		t.Fatalf("missing %s block in %s", language, file)
+	}
+	return code
+}
+
+func TestCLIExample(t *testing.T) {
+	t.Setenv("POSTGRES_DSN", "postgres://localhost/commerce")
+	const guide = "docs/development.md"
+	_, command, ok := strings.Cut(block(t, guide, "sh"), "./bin/cdc ")
+	if !ok {
+		t.Fatal("expected a ./bin/cdc invocation in the development guide")
+	}
+	args := strings.Fields(command)
+	if len(args) != 3 || args[0] != "run" || args[1] != "--config" || args[2] != "configs/example.yaml" {
+		t.Fatalf("update the CLI example check for %q", command)
+	}
+	args[2] = filepath.Join(root, args[2])
+	var out bytes.Buffer
+	cmd := cli.NewRootCommand(slog.New(slog.DiscardHandler))
+	cmd.SetArgs(args)
+	cmd.SetOut(&out)
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if want := block(t, guide, "text") + "\n"; out.String() != want {
+		t.Fatalf("CLI output %q differs from documented %q", out.String(), want)
+	}
+}
+
+func TestConfigReference(t *testing.T) {
+	fields := map[string]bool{}
+	var collect func(reflect.Type, string)
+	collect = func(typ reflect.Type, prefix string) {
+		for i := 0; i < typ.NumField(); i++ {
+			f := typ.Field(i)
+			name := prefix + strings.Split(f.Tag.Get("yaml"), ",")[0]
+			switch f.Type.Kind() {
+			case reflect.Struct:
+				collect(f.Type, name+".")
+			default:
+				fields[name] = true
+				if f.Type == reflect.TypeOf([]config.Connector{}) {
+					collect(f.Type.Elem(), "")
+				}
+			}
+		}
+	}
+	collect(reflect.TypeOf(config.Config{}), "")
+	rows := regexp.MustCompile("(?m)^\\| `([a-z0-9_.]+)` \\|")
+	for _, m := range rows.FindAllStringSubmatch(read(t, "docs/configuration.md"), -1) {
+		if !fields[m[1]] {
+			t.Errorf("unknown or duplicate field %s", m[1])
+		}
+		delete(fields, m[1])
+	}
+	for name := range fields {
+		t.Errorf("document %s in docs/configuration.md", name)
+	}
+}
+
+func TestArchitecture(t *testing.T) {
+	const file = "docs/architecture.md"
+	if !json.Valid([]byte(block(t, file, "json"))) {
+		t.Error("invalid Kafka JSON example")
+	}
+	guide := read(t, file)
+	cmd := exec.Command("go", "list", "-f", "{{.Dir}}", "./cmd/...", "./internal/...")
+	cmd.Dir = root
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list: %v: %s", err, out)
+	}
+	base, err := filepath.Abs(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		pkg, err := filepath.Rel(base, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(guide, "](../"+filepath.ToSlash(pkg)+")") {
+			t.Errorf("document package %s in %s", pkg, file)
+		}
+	}
+}
+
+func TestLocalLinks(t *testing.T) {
+	files := []string{"README.md", "CONTRIBUTING.md", "ROADMAP.md", "AGENTS.md", ".agents/README.md"}
+	err := filepath.WalkDir(filepath.Join(root, "docs"), func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() && filepath.Ext(path) == ".md" {
+			name, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			files = append(files, name)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := regexp.MustCompile(`\]\(([^)]+)\)`)
+	heading := regexp.MustCompile(`(?m)^#+ (.+)$`)
+	punctuation := regexp.MustCompile(`[^a-z0-9 _-]`)
+	for _, file := range files {
+		for _, m := range link.FindAllStringSubmatch(read(t, file), -1) {
+			if strings.Contains(m[1], "://") {
+				continue
+			}
+			path, anchor, _ := strings.Cut(m[1], "#")
+			target := file
+			if path != "" {
+				target = filepath.Join(filepath.Dir(file), path)
+			}
+			if _, err := os.Stat(filepath.Join(root, target)); err != nil {
+				t.Errorf("%s: broken link %s", file, m[1])
+				continue
+			}
+			if anchor == "" {
+				continue
+			}
+			found := false
+			for _, h := range heading.FindAllStringSubmatch(read(t, target), -1) {
+				slug := punctuation.ReplaceAllString(strings.ToLower(h[1]), "")
+				if strings.ReplaceAll(slug, " ", "-") == anchor {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Errorf("%s: missing heading %s", file, m[1])
+			}
+		}
+	}
+}
