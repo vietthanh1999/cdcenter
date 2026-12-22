@@ -1,10 +1,16 @@
-# CDCenter
+<p align="center">
+  <img src="docs/brand/cdcenter.png" width="104" height="104" alt="CDCenter logo">
+</p>
 
-**A transactional outbox relay for PostgreSQL and Apache Kafka, written in Go.**
+<h1 align="center">CDCenter</h1>
 
-[![Go 1.24+](https://img.shields.io/badge/Go-1.24%2B-007d9c?logo=go&logoColor=white)](go.mod)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-2563eb)](LICENSE)
-[![Open issues](https://img.shields.io/github/issues/vietthanh1999/cdcenter)](https://github.com/vietthanh1999/cdcenter/issues)
+<p align="center">A transactional outbox relay for PostgreSQL and Apache Kafka, written in Go.</p>
+
+<p align="center">
+  <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.24%2B-007d9c?logo=go&amp;logoColor=white" alt="Go 1.24+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-2563eb" alt="Apache 2.0 license"></a>
+  <a href="https://github.com/vietthanh1999/cdcenter/issues"><img src="https://img.shields.io/github/issues/vietthanh1999/cdcenter" alt="Open issues"></a>
+</p>
 
 [Documentation](docs/README.md) · [Quick start](#quick-start) · [Architecture](docs/architecture.md) · [Local development](docs/development.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
 

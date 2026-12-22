@@ -13,6 +13,10 @@ This directory is the source of truth for CDCenter's supported behavior and desi
 | What do the domain terms mean? | [Glossary](GLOSSARY.md) |
 | What is scheduled? | [Roadmap](../ROADMAP.md) |
 
+## Project identity
+
+The [CDCenter logo](brand/cdcenter.png) pairs an open blue C with a teal arrow representing an outbound event. Use the transparent square image at its original aspect ratio.
+
 ## Decisions
 
 - [0001 · Limit capture to the transactional outbox](adr/0001-outbox.md)
