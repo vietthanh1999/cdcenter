@@ -2,7 +2,7 @@
 
 CDCenter is a proposed change data capture (CDC) service written in Go. It streams committed row changes from PostgreSQL to Apache Kafka without polling tables, installing triggers, or changing application code.
 
-**Project status** · Early development. The CLI loads YAML configuration. Streaming and deployment are planned.
+**Project status** · Early development. The CLI loads and validates YAML configuration. Streaming and deployment are planned.
 
 | First release | Design choice |
 | --- | --- |
@@ -205,6 +205,22 @@ Set `POSTGRES_DSN` and load the [example file](../configs/example.yaml) from the
 ```bash
 ./cdc run --config configs/example.yaml
 ```
+
+### Configuration rules
+
+The CLI checks the following rules after expanding environment variables. Array indices in error messages start at zero.
+
+| Setting | Requirement |
+| --- | --- |
+| Connectors | Provide at least one connector. Names must be nonblank and unique after trimming surrounding whitespace. Comparisons are case-sensitive. |
+| Source | Use `postgres` and provide a DSN, slot, publication, and at least one table. Each table name must be nonblank. |
+| Pipeline | Set `workers` and `buffer_size` to positive integers. |
+| Sink | Use `kafka` and provide at least one broker, a topic template, and a partition key. Each broker entry must be nonblank. |
+| Producer | Set a positive `batch_size` and use `acks: all`. A zero or omitted `linger` means no batching delay. Negative durations are invalid. |
+| Delivery | Use `guarantee: at_least_once`. |
+| Metrics | When enabled, set `port` between 1 and 65535 inclusive. |
+
+Validation runs locally. It does not check connectivity, credentials, or the existence of PostgreSQL and Kafka resources.
 
 ## 9. Technology and proposed layout
 

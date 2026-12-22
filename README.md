@@ -6,7 +6,7 @@
 
 CDCenter is a change data capture (CDC) project for streaming committed row changes from **PostgreSQL to Apache Kafka**. The goal is a single Go binary that reads PostgreSQL's logical replication stream and publishes directly to Kafka.
 
-> **Early development.** The CLI loads YAML configuration. PostgreSQL streaming and Kafka publishing are planned.
+> **Early development.** The CLI loads and validates YAML configuration. PostgreSQL streaming and Kafka publishing are planned.
 
 [Architecture](docs/architecture.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
 
@@ -22,7 +22,7 @@ go test ./...
 POSTGRES_DSN='postgres://localhost/commerce' ./cdc run --config configs/example.yaml
 ```
 
-The `run` command loads [the example configuration](configs/example.yaml) and reports the connector count without connecting to PostgreSQL or Kafka. A successful load checks YAML syntax and field types. Connector validation is planned in [issue #4](https://github.com/vietthanh1999/cdcenter/issues/4).
+The `run` command loads [the example configuration](configs/example.yaml) and reports the connector count without connecting to PostgreSQL or Kafka. Validation stops at the first invalid field and reports its YAML path, such as `connectors[0].source.dsn`. See the [configuration rules](docs/architecture.md#configuration-rules).
 
 Use `${NAME}` in YAML values to reference environment variables. Leave numeric and boolean references unquoted. An unset variable stops the command with an error. Keep credentials out of committed files.
 

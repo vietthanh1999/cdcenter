@@ -41,3 +41,12 @@ func TestExitStatus(t *testing.T) {
 		})
 	}
 }
+
+func TestRunRejectsBlankExpandedDSN(t *testing.T) {
+	t.Setenv("POSTGRES_DSN", "  ")
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"run", "--config", "../../configs/example.yaml"}, &stdout, &stderr)
+	if code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "connectors[0].source.dsn") {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+	}
+}
