@@ -1,89 +1,89 @@
 # CDCenter
 
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+**A transactional outbox relay for PostgreSQL and Apache Kafka, written in Go.**
+
+[![Go 1.24+](https://img.shields.io/badge/Go-1.24%2B-007d9c?logo=go&logoColor=white)](go.mod)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-2563eb)](LICENSE)
 [![Open issues](https://img.shields.io/github/issues/vietthanh1999/cdcenter)](https://github.com/vietthanh1999/cdcenter/issues)
-[![GitHub stars](https://img.shields.io/github/stars/vietthanh1999/cdcenter)](https://github.com/vietthanh1999/cdcenter/stargazers)
 
-CDCenter is a **transactional outbox relay** for PostgreSQL and Apache Kafka, written in Go. An application records a business event in the same transaction as its business update. CDCenter aims to deliver that event to Kafka through PostgreSQL logical replication.
+[Quick start](#quick-start) · [Architecture](docs/architecture.md) · [Local development](docs/development.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
 
-> **Early development.** The CLI loads and validates outbox configuration. WAL streaming and Kafka publishing are planned. Through v1.0.0, the project focuses exclusively on outbox events.
+An order service needs to record a payment and notify other services. If it crashes after updating the order but before publishing to Kafka, the notification can be lost. With the transactional outbox pattern, the service saves the order update and an `OrderPaid` event in one PostgreSQL transaction. CDCenter is designed to deliver the committed event to Kafka.
 
-[Architecture](docs/architecture.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
+> [!IMPORTANT]
+> **Early development.** You can validate connector configuration and run the outbox example locally today. Reading PostgreSQL’s write-ahead log (WAL) and publishing to Kafka are still on the [roadmap](ROADMAP.md).
 
-## Try the configuration checker
+## How it works
 
-With Go 1.24 or later, run these commands from the repository root.
+```mermaid
+flowchart LR
+    A[Order service] -->|One transaction| DB[(PostgreSQL)]
+    DB -->|Committed outbox inserts| R[CDCenter]
+    R -->|OrderPaid| K[Kafka]
+    K -->|Delivery acknowledgment| R
+    R -->|Confirmed WAL position| DB
+```
+
+1. **Write atomically.** The application updates order `1001` and inserts an event into `public.outbox_events`. A rollback cancels both writes.
+2. **Route by aggregate.** The planned relay reads committed inserts through PostgreSQL logical replication. For this example, it sends a [versioned JSON event](docs/architecture.md#kafka-contract) to `order.events` with key `1001`.
+3. **Recover safely.** The relay will advance its checkpoint only after Kafka acknowledges all events through that transaction. A restart can replay events, so consumers should deduplicate by the original `event_id`.
+
+Through v1.0.0, the project focuses on application-authored outbox events. Updates to business tables alone produce no events.
+
+## Quick start
+
+The two checks below run independently. Run them from the repository root. To try an unmerged pull request, check out its branch first.
+
+```sh
+git clone https://github.com/vietthanh1999/cdcenter.git
+cd cdcenter
+```
+
+### Try the configuration checker
+
+With **Go 1.24 or later**, build the CLI and validate the [sample connector](configs/example.yaml). This check runs offline once Go dependencies are available.
 
 ```sh
 go build ./cmd/cdc
-go test ./...
 POSTGRES_DSN='postgres://localhost/commerce' ./cdc run --config configs/example.yaml
 ```
 
-Expected output on stdout
+The CLI prints this summary to stdout.
 
 ```text
 Configuration validated. Connectors: 1. Streaming is not available yet.
 ```
 
-After validation succeeds, the CLI writes one JSON log per connector to stderr using Go’s `log/slog`. Each entry includes `time`, `level`, `msg`, `component` and `connector`. Use a non-sensitive connector name because it appears in logs. The validation log excludes connection strings and event payloads.
+Successful validation also writes one JSON log per connector to stderr. Connector names appear in logs, so use non-sensitive names. Keep credentials in environment variables. The CLI resolves `${NAME}` references and identifies invalid settings by their YAML paths.
 
-The [example](configs/example.yaml) uses a placeholder DSN. No database or broker is needed for this check. The CLI resolves `${NAME}` references, checks the configuration, and reports the first invalid field by its YAML path. Keep credentials outside version control.
+### Test an outbox transaction
 
-## Local PostgreSQL and Kafka
-
-With Docker Compose supporting `--wait` and a POSIX shell, run the following from the repository root.
+With **Docker Compose** supporting `--wait` and a POSIX shell, start PostgreSQL and a single Kafka broker.
 
 ```sh
 docker compose up -d --wait
 ./dev/check-outbox.sh
+docker compose down
 ```
 
-On the first start, [init.sql](dev/init.sql) creates order `1001` in state `PENDING`, an empty outbox and the insert-only `order_outbox_pub` publication. The PostgreSQL health check requires logical WAL and the outbox table. The Kafka health check lists topics on a single KRaft broker.
+The script checks Kafka connectivity, applies the [payment statement](dev/pay-order.sql) twice, and verifies that exactly one event exists. It then rolls back and confirms the order is still pending and the event is gone.
 
-The check connects to Kafka, applies the [payment statement](dev/pay-order.sql) twice in one transaction, verifies exactly one matching event, then rolls back and verifies the original state. Run it before committing the example below.
+To commit the payment and inspect the stored event, follow the [local development guide](docs/development.md#commit-a-payment).
 
-| Service | Host endpoint | Compose network |
-| --- | --- | --- |
-| PostgreSQL | `127.0.0.1:15432` | `postgres:5432` |
-| Kafka | `127.0.0.1:29092` | `kafka:9092` |
+## Documentation
 
-Use database `commerce`, user `cdc` and password `local-only` for this development fixture. Host ports bind to loopback. To change them, export `CDC_POSTGRES_PORT` and `CDC_KAFKA_PORT` before starting Compose. The sample YAML uses the internal Kafka address.
-
-To persist the payment, run the single atomic SQL statement in autocommit mode and inspect the event.
-
-```sh
-docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U cdc -d commerce < dev/pay-order.sql
-docker compose exec -T postgres psql -U cdc -d commerce -c 'SELECT aggregate_id, event_type, payload FROM public.outbox_events'
-```
-
-Expect one `OrderPaid` event for order `1001` in PostgreSQL. Repeating the statement leaves the event count unchanged. The CLI does not forward it to Kafka yet.
-
-Use `docker compose down` to stop services and retain data. To reset the fixture after committing the payment, `docker compose down -v` **deletes both project volumes**. Start Compose again to rerun initialization.
-
-## From a payment to a Kafka event
-
-Suppose an order moves from `PENDING` to `PAID`. The order service updates the order and inserts an `OrderPaid` event into `public.outbox_events` in one transaction. A rollback cancels both writes. An order update without an outbox insert produces no event.
-
-```text
-Order service ── one transaction ──┬── orders
-                                  └── outbox_events ── WAL ──▶ CDCenter ──▶ Kafka
-```
-
-The planned relay reads committed outbox inserts, preserves the application event ID, and routes the example to `order.events` with key `1001`. The Kafka value is a versioned JSON event. Optional headers travel separately.
-
-[See the SQL transaction](docs/architecture.md#atomic-write) · [Inspect the event](docs/architecture.md#kafka-contract) · [Configure the relay](docs/architecture.md#configuration-rules)
-
-## Delivery and recovery
-
-The [v0.4.0 MVP](https://github.com/vietthanh1999/cdcenter/milestone/4) targets at-least-once delivery from a valid replication slot with retained WAL. A crash after Kafka acknowledgment can replay events. Consumers should deduplicate by event ID.
-
-[Outbox retention and replay](https://github.com/vietthanh1999/cdcenter/milestone/7) are planned for v0.7.0. Generic business-table replication and snapshots are outside the [v1.0.0 roadmap](ROADMAP.md).
+| Guide | What it covers |
+| --- | --- |
+| [Configuration](docs/architecture.md#configuration-rules) | Table selection, column mappings, Kafka keys and validation rules |
+| [Architecture](docs/architecture.md) | Event contract, checkpoints, backpressure and recovery |
+| [Project structure](docs/architecture.md#project-structure) | Current Go packages and planned relay boundaries |
+| [Local development](docs/development.md) | Service endpoints, test data and resetting the environment |
+| [Roadmap](ROADMAP.md) | Milestones from the first connector to v1.0.0 |
 
 ## Contributing
 
-Read the [contribution guide](CONTRIBUTING.md) or browse [open issues](https://github.com/vietthanh1999/cdcenter/issues). Examples of failure scenarios are especially useful for [checkpoint recovery](docs/architecture.md#checkpoints-and-recovery) and [replay](docs/architecture.md#retention-and-replay).
+Run `go test ./...` to check your changes. See the [contribution guide](CONTRIBUTING.md) and [open issues](https://github.com/vietthanh1999/cdcenter/issues) for ways to help.
 
 ## License
 
-CDCenter is licensed under the [Apache License, Version 2.0](LICENSE).
+Released under the [Apache License, Version 2.0](LICENSE).
