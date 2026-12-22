@@ -20,11 +20,13 @@ go test ./...
 POSTGRES_DSN='postgres://localhost/commerce' ./cdc run --config configs/example.yaml
 ```
 
-Expected output
+Expected output on stdout
 
 ```text
 Configuration validated. Connectors: 1. Streaming is not available yet.
 ```
+
+After validation succeeds, the CLI writes one JSON log per connector to stderr using Go’s `log/slog`. Each entry includes `time`, `level`, `msg`, `component` and `connector`. Use a non-sensitive connector name because it appears in logs. The validation log excludes connection strings and event payloads.
 
 The [example](configs/example.yaml) uses a placeholder DSN. No database or broker is needed for this check. The CLI resolves `${NAME}` references, checks the configuration, and reports the first invalid field by its YAML path. Keep credentials outside version control.
 

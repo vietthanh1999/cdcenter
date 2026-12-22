@@ -4,6 +4,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -38,6 +39,11 @@ func NewRootCommand() *cobra.Command {
 			}
 			if err := cfg.Validate(); err != nil {
 				return fmt.Errorf("invalid configuration: %w", err)
+			}
+			logger := slog.New(slog.NewJSONHandler(cmd.ErrOrStderr(), nil)).With("component", "config")
+			for _, connector := range cfg.Connectors {
+				// Only pass the public name. The full connector includes credentials.
+				logger.Info("Connector configuration validated", "connector", connector.Name)
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Configuration validated. Connectors: %d. Streaming is not available yet.\n", len(cfg.Connectors))
 			return err
