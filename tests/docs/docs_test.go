@@ -175,3 +175,24 @@ func TestLocalLinks(t *testing.T) {
 		}
 	}
 }
+
+func TestReadmeExamples(t *testing.T) {
+	for _, lang := range []string{"sh", "text"} {
+		if block(t, "README.md", lang) != block(t, "docs/development.md", lang) {
+			t.Errorf("README %s example differs from the tested CLI guide", lang)
+		}
+	}
+
+	t.Setenv("POSTGRES_DSN", "postgres://localhost/commerce")
+	cfg, err := config.Load(filepath.Join(root, "configs/example.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := cfg.Connectors[0].Sink.TopicTemplate
+	topic := strings.Replace(template, "{{aggregate_type}}", "order", 1)
+	for _, path := range []string{"README.md", "docs/configuration.md", "docs/architecture.md", "docs/images/outbox-relay.svg"} {
+		if !strings.Contains(read(t, path), topic) {
+			t.Errorf("%s must show the example topic %q", path, topic)
+		}
+	}
+}

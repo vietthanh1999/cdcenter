@@ -96,7 +96,7 @@ See the [configuration reference](configuration.md) for supported fields and mig
 
 ## Kafka contract
 
-The planned mapper separates physical column names from the public event contract. With the sample configuration, the topic is `order.events`, the record key is the string `1001`, and the Kafka header `correlation_id` carries `checkout-42`.
+The planned mapper separates physical column names from the public event contract. With the sample configuration, the [topic template](configuration.md#topic-naming) resolves to `commerce.order.events.v1`, the record key is the string `1001`, and the Kafka header `correlation_id` carries `checkout-42`.
 
 | Logical mapping | Example column | Destination |
 | --- | --- | --- |

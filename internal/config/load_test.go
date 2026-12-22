@@ -45,7 +45,7 @@ func TestLoadExample(t *testing.T) {
 		t.Fatal("unexpected pipeline or delivery settings")
 	}
 	if c.Sink.Type != "kafka" || !slices.Equal(c.Sink.Brokers, []string{"kafka:9092"}) ||
-		c.Sink.TopicTemplate != "{{aggregate_type}}.events" || c.Sink.PartitionKey != "aggregate_id" {
+		c.Sink.TopicTemplate != "commerce.{{aggregate_type}}.events.v1" || c.Sink.PartitionKey != "aggregate_id" {
 		t.Fatal("unexpected sink configuration")
 	}
 	want := config.Producer{BatchSize: 131072, Linger: 10 * time.Millisecond, Compression: "zstd", Acks: "all"}

@@ -38,3 +38,15 @@ The CLI accepts one YAML mapping. Start with the [tested example](../configs/exa
 Schema, table and column names use simple identifiers beginning with an ASCII letter or underscore followed by letters, digits or underscores. The CLI resolves `${NAME}` in YAML values before validation. Leave numeric and boolean references unquoted. Unset variables stop loading.
 
 **Migration from the earlier draft.** Replace `source.tables` with a single `source.table`, add the `outbox` mappings, and replace table-based topic and primary-key routing. There is no direct CDC mode. Validation is local. The adapter checks publication scope and slot state on its SQL session. The CLI does not check database permissions or actual column compatibility.
+
+## Topic naming
+
+The project examples use `<domain>.<aggregate>.events.v<major>`. This is a convention for shared streams. Existing connectors may keep their own valid templates.
+
+The [example connector](../configs/example.yaml) sets `sink.topic_template` to `commerce.{{aggregate_type}}.events.v1`. For an `order` aggregate, the planned router will produce `commerce.order.events.v1`. Both `OrderPaid` and `OrderShipped` belong on that topic. The order ID is the record key.
+
+- Use lowercase names with dots between segments and hyphens within multiword segments. Choose stable business names independent of database tables, deployments and service instances.
+- Keep the topic major version stable across compatible event changes. The application owns `event_version` for each event type. Registry revisions identify schema changes independently.
+- For a breaking stream change, including a JSON-to-Avro migration, provision a separate topic such as `commerce.order.events.v2`. Coordinate consumer cutover and retain the previous route for rollback.
+
+The CLI checks template syntax. Rendering and validation of the final topic name are [planned in issue #19](https://github.com/vietthanh1999/cdcenter/issues/19).

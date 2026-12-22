@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="306" viewBox="0 0 1000 306" role="img" aria-labelledby="title desc">
   <title id="title">Planned CDCenter outbox delivery</title>
-  <desc id="desc">The order service commits an order update and an outbox insert together. CDCenter reads committed inserts from PostgreSQL and publishes to Kafka. Delivery acknowledgments allow CDCenter to report a safe WAL position.</desc>
+  <desc id="desc">The order service commits an order update and an outbox insert together. CDCenter reads committed inserts from PostgreSQL and publishes JSON or Avro to commerce.order.events.v1 on Kafka. Delivery acknowledgments allow CDCenter to report a safe WAL position.</desc>
   <defs>
     <linearGradient id="relay" x2="1" y2="1">
       <stop stop-color="#16489d"/><stop offset="1" stop-color="#102d65"/>
@@ -48,8 +48,8 @@
         <text x="423" y="151">Map outbox row</text>
         <text x="423" y="178">Route by aggregate</text>
       </g>
-      <text x="778" y="151">Topic</text><text x="835" y="151" font-weight="bold">order.events</text>
-      <text x="778" y="178">Key</text><text x="835" y="178" font-weight="bold">1001</text>
+      <text x="864" y="150" text-anchor="middle" font-size="14" font-weight="bold">commerce.order.events.v1</text>
+      <text x="864" y="178" text-anchor="middle">Key &#160; <tspan font-weight="bold">1001</tspan></text>
     </g>
     <g fill="none" stroke-width="2.2">
       <g stroke="#2563bf" marker-end="url(#forward)">

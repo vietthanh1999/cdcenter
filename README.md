@@ -10,47 +10,62 @@
   <a href="https://github.com/vietthanh1999/cdcenter/issues"><img src="https://img.shields.io/github/issues/vietthanh1999/cdcenter" alt="Open issues"></a>
 </p>
 
-[Documentation](docs/README.md) · [Quick start](#quick-start) · [Architecture](docs/architecture.md) · [Local development](docs/development.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Kafka contract](#kafka-contract) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
 
-An order service needs to record a payment and notify other services. If it crashes after updating the order but before publishing to Kafka, the notification can be lost. With the transactional outbox pattern, the service saves the order update and an `OrderPaid` event in one PostgreSQL transaction. CDCenter is designed to deliver the committed event to Kafka.
+CDCenter is designed to deliver business events from a PostgreSQL outbox to Kafka. The application writes the business change and its event in one transaction. CDCenter reads committed outbox inserts through logical replication, so a failed transaction produces no event.
 
 > [!IMPORTANT]
-> **Early development.** You can validate connector configuration and run the outbox example locally today. The [PostgreSQL adapter](docs/architecture.md#postgresql-sessions) can [verify or create an insert-only publication](docs/architecture.md#outbox-publication) and [provision or reopen a logical slot](docs/architecture.md#logical-replication-slot) without resetting saved progress. Reading PostgreSQL’s write-ahead log (WAL) and publishing to Kafka are still on the [roadmap](ROADMAP.md).
-
-## How it works
-
-The planned relay delivers application-authored events. Updating a business table alone produces no event.
-
-![Planned outbox delivery from PostgreSQL through CDCenter to Kafka, with acknowledgments flowing back](docs/images/outbox-relay.svg)
-
-For order `1001`, the application commits the payment and its `OrderPaid` event together. CDCenter will publish the [versioned event](docs/architecture.md#kafka-contract) to `order.events` using the order ID as the key.
-
-The dashed arrows show how the relay tracks progress. CDCenter can advance its [checkpoint](docs/architecture.md#checkpoints-and-recovery) only after Kafka acknowledges every event through that transaction. Consumers should deduplicate by `event_id` because a restart can replay an acknowledged event.
-
-## Planned Kafka formats
-
-Each connector will use one value format. Both preserve the application event ID, aggregate key, event version and Kafka headers.
-
-| Format | When to use it | Infrastructure |
-| --- | --- | --- |
-| JSON (default) | Consumers expect readable UTF-8 events | Kafka only for delivery |
-| Apache Avro | Consumers need typed events and centrally managed schema compatibility | Kafka and an external Schema Registry |
-
-Both formats are [planned for v0.3.0](ROADMAP.md#event-encoding) with production validation by v1.0.0. The current CLI does not support serialization settings yet.
+> **Early development.** The CLI validates configuration offline and exits. The PostgreSQL adapter supports [publications](docs/architecture.md#outbox-publication) and [replication slots](docs/architecture.md#logical-replication-slot). WAL streaming and Kafka delivery are [planned](ROADMAP.md).
 
 ## Quick start
 
-Run from a checkout of this branch with Go 1.24+, Make and Docker Compose. Each check can run independently.
+Validate the [example connector](configs/example.yaml) from the repository root with Go 1.24 or later. This check requires no running services.
 
 ```sh
-make check
+go build -o bin/cdc ./cmd/cdc
+POSTGRES_DSN='postgres://localhost/commerce' ./bin/cdc run --config configs/example.yaml
+```
+
+Expected output on stdout
+
+```text
+Configuration validated. Connectors: 1. Streaming is not available yet.
+```
+
+### Try the outbox locally
+
+With Make and Docker Compose installed, run the [local checks](docs/development.md#postgresql-connection-check).
+
+```sh
+make postgres-check
 make dev-check
 make dev-down
 ```
 
-The first command tests and builds the CLI. The second checks Kafka connectivity, payment, retry and rollback using the local outbox. The last command stops the services and retains their volumes.
+These checks exercise PostgreSQL slot and publication setup, Kafka connectivity, and the [payment transaction](examples/sql/pay-order.sql) including retry and rollback. The final command stops the services and keeps their data volumes.
 
-[Run the CLI without Docker](docs/development.md#validate-a-connector) · [Inspect a committed payment](docs/development.md#commit-a-payment)
+## How it works
+
+The planned delivery path follows a payment for order `1001`.
+
+![PostgreSQL commits OrderPaid, CDCenter routes the event to Kafka as JSON or Avro, and delivery acknowledgments determine the safe WAL position](docs/images/outbox-relay.svg)
+
+1. **Commit.** The order service marks the order as paid and inserts an `OrderPaid` event in the same PostgreSQL transaction.
+2. **Relay.** CDCenter reads the committed outbox insert, routes it by aggregate type and uses the order ID as the Kafka key.
+3. **Acknowledge.** CDCenter advances its [checkpoint](docs/architecture.md#checkpoints-and-recovery) only after Kafka acknowledges every event through that transaction. A restart can redeliver events, so consumers should deduplicate by `event_id`.
+
+## Kafka contract
+
+The [example connector](configs/example.yaml) uses the topic template `commerce.{{aggregate_type}}.events.v1`. The [naming convention](docs/configuration.md#topic-naming) keeps events for the same aggregate type together.
+
+| Record property | Example | Purpose |
+| --- | --- | --- |
+| Topic | `commerce.order.events.v1` | Order events in the commerce domain |
+| Key | `1001` | Route events for one order to the same partition |
+| Event type | `OrderPaid` | Identify the business event within the stream |
+| Header | `correlation_id=checkout-42` | Correlate the event with the checkout request |
+
+[Planned for v0.3.0](ROADMAP.md#event-encoding), each connector will encode values as **JSON** by default or **Apache Avro** with an external Schema Registry. Each topic carries one format. See the [event envelope and schema rules](docs/architecture.md#kafka-contract) before choosing a format.
 
 ## Documentation
 
@@ -64,7 +79,7 @@ The first command tests and builds the CLI. The second checks Kafka connectivity
 
 ## Contributing
 
-Run `make check` to check your changes. See the [contribution guide](CONTRIBUTING.md) and [open issues](https://github.com/vietthanh1999/cdcenter/issues) for ways to help.
+Run `make check` before opening a pull request. See the [contribution guide](CONTRIBUTING.md) and [open issues](https://github.com/vietthanh1999/cdcenter/issues) for ways to help.
 
 ## License
 
