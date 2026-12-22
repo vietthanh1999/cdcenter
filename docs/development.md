@@ -17,11 +17,26 @@ Configuration validated. Connectors: 1. Streaming is not available yet.
 
 On success, stderr receives one JSON record per connector with time, level, message, component and connector name. An invalid configuration exits with status 1. No connector is reported as validated until all checks pass.
 
+## Continuous integration
+
+The [CI workflow](../.github/workflows/ci.yml) runs on branch pushes and pull requests. Reproduce it with `make check` from the repository root. CI uses Go `1.24.6` from [.go-version](../.go-version) and Staticcheck `v0.6.1` from the [Makefile](../Makefile). The first lint run downloads the pinned tool into the Go module cache. No global linter installation is required.
+
+| CI step | Local command |
+| --- | --- |
+| Formatting | `make fmt-check` |
+| Module consistency | `make modules` |
+| Go vet | `make vet` |
+| Staticcheck | `make lint` |
+| Tests | `make test` |
+| Build CLI | `make build` |
+
+The [documentation workflow](../.github/workflows/docs.yml) also runs `make docs-check`, `docker compose config --quiet` and `sh -n dev/scripts/check-outbox.sh` on pull requests and pushes to main. For changes to SQL or services, run the local transaction check below.
+
 ## Developer commands
 
 | Command | Purpose |
 | --- | --- |
-| `make check` | Check formatting, run vet, tests and documentation checks, build the CLI and check module files. |
+| `make check` | Run all six CI steps, including the documentation tests. |
 | `make fmt` | Format Go sources. |
 | `make race` | Run the Go race detector. |
 | `make docs-check` | Run documentation tests without cached results. |

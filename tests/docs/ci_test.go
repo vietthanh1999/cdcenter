@@ -1,0 +1,51 @@
+package docs_test
+
+import (
+	"strings"
+	"testing"
+
+	"go.yaml.in/yaml/v3"
+)
+
+func TestDocumentedCI(t *testing.T) {
+	guide := read(t, "docs/development.md")
+	makefile := read(t, "Makefile")
+	var workflow struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Name string
+				Run  string
+				With map[string]string
+			}
+		}
+	}
+	if err := yaml.Unmarshal([]byte(read(t, ".github/workflows/ci.yml")), &workflow); err != nil {
+		t.Fatal(err)
+	}
+
+	var targets []string
+	for _, step := range workflow.Jobs["go"].Steps {
+		if file, ok := step.With["go-version-file"]; ok {
+			version := strings.TrimSpace(read(t, file))
+			if !strings.Contains(guide, "Go `"+version+"`") {
+				t.Errorf("document Go %s in docs/development.md", version)
+			}
+		}
+		if step.Run == "" {
+			continue
+		}
+		row := "| " + step.Name + " | `" + step.Run + "` |"
+		if !strings.Contains(guide, row) {
+			t.Errorf("missing CI step in docs/development.md: %s", row)
+		}
+		targets = append(targets, strings.TrimPrefix(step.Run, "make "))
+	}
+	if len(targets) == 0 || !strings.Contains(makefile, "\ncheck: "+strings.Join(targets, " ")+"\n") {
+		t.Error("make check must reproduce the CI steps in order")
+	}
+	_, rest, ok := strings.Cut(makefile, "STATICCHECK_VERSION := ")
+	version, _, _ := strings.Cut(rest, "\n")
+	if !ok || !strings.Contains(guide, "Staticcheck `"+version+"`") {
+		t.Error("document the pinned Staticcheck version in docs/development.md")
+	}
+}

@@ -1,6 +1,8 @@
 .DEFAULT_GOAL := check
 
-.PHONY: docs-check build test race fmt fmt-check vet check dev-up dev-check dev-down
+STATICCHECK_VERSION := v0.6.1
+
+.PHONY: lint modules docs-check build test race fmt fmt-check vet check dev-up dev-check dev-down
 
 build:
 	go build -o bin/cdc ./cmd/cdc
@@ -21,8 +23,13 @@ fmt-check:
 vet:
 	go vet ./...
 
-check: fmt-check vet test build
+lint:
+	go run honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) ./...
+
+modules:
 	go mod tidy -diff
+
+check: fmt-check modules vet lint test build
 
 dev-up:
 	docker compose up -d --wait

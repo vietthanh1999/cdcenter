@@ -1,0 +1,32 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: .go-version
+      - name: Formatting
+        run: make fmt-check
+      - name: Module consistency
+        run: make modules
+      - name: Go vet
+        run: make vet
+      - name: Staticcheck
+        run: make lint
+      - name: Tests
+        run: make test
+      - name: Build CLI
+        run: make build
