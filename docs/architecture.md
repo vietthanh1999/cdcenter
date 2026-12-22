@@ -21,6 +21,32 @@ flowchart LR
 
 A direct change to a business table has no event semantics here. The relay does not infer a payment from an order status or emit row images.
 
+## Project structure
+
+The current executable validates configuration and exits. The dependency direction is `cmd/cdc → internal/cli → internal/config`. Tests live beside the code they exercise.
+
+| Path | Current responsibility |
+| --- | --- |
+| [cmd/cdc](../cmd/cdc) | Process entry point, standard streams and exit status |
+| [internal/cli](../internal/cli) | Cobra commands, configuration checks and structured validation logs |
+| [internal/config](../internal/config) | Typed YAML settings, environment expansion and local validation |
+| [configs](../configs) | Example connector configuration shared with the tests |
+| [dev](../dev) | Local SQL fixtures and the rollback check for [Compose](../compose.yaml) |
+
+### Planned relay packages
+
+Introduce these packages as the corresponding behavior ships. Keep command parsing in the CLI and start the relay only after validation succeeds.
+
+| Proposed package | Owns |
+| --- | --- |
+| `internal/postgres` | Publication and slot checks, replication messages, transaction boundaries and WAL feedback |
+| `internal/outbox` | Mapping outbox columns to the application event contract |
+| `internal/relay` | Connector lifecycle, bounded queues, per-aggregate ordering, retries and shutdown |
+| `internal/kafka` | Topic selection, JSON encoding, record keys, headers and delivery reports |
+| `internal/checkpoint` | Tracking which consecutive transactions have received all required delivery acknowledgments |
+
+The relay coordinates source and sink through small interfaces defined where they are used. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. Only the checkpoint tracker decides which position is safe to send back to PostgreSQL.
+
 ## Atomic write
 
 The following example uses an existing `public.orders` table with `id` and `status` columns. The application owns the outbox schema. This illustrative setup is separate from the CLI.
