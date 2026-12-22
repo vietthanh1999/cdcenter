@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="306" viewBox="0 0 1000 306" role="img" aria-labelledby="title desc">
+  <title id="title">Planned CDCenter outbox delivery</title>
+  <desc id="desc">The order service commits an order update and an outbox insert together. CDCenter reads committed inserts from PostgreSQL and publishes to Kafka. Delivery acknowledgments allow CDCenter to report a safe WAL position.</desc>
+  <defs>
+    <linearGradient id="relay" x2="1" y2="1">
+      <stop stop-color="#16489d"/><stop offset="1" stop-color="#102d65"/>
+    </linearGradient>
+    <marker id="forward" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 8 4 0 8 2 4Z" fill="#2563bf"/>
+    </marker>
+    <marker id="return" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 8 4 0 8 2 4Z" fill="#087969"/>
+    </marker>
+  </defs>
+  <rect width="1000" height="306" rx="16" fill="#f3f7fc"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#132d4d">
+    <g font-weight="bold" font-size="13" letter-spacing="1.7" fill="#49637e">
+      <text x="32" y="36">01 &#160; ATOMIC WRITE</text>
+      <text x="405" y="36">02 &#160; RELAY</text>
+      <text x="760" y="36">03 &#160; DELIVERY</text>
+    </g>
+    <g fill="#fff" stroke="#c8d6e7" stroke-width="1.4">
+      <rect x="30" y="55" width="234" height="149" rx="13"/>
+      <rect x="758" y="55" width="212" height="149" rx="13"/>
+    </g>
+    <rect x="403" y="55" width="210" height="149" rx="13" fill="url(#relay)"/>
+    <g fill="none" stroke="#2563bf" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="64" cy="82" rx="13" ry="5"/>
+      <path d="M51 82v18a13 5 0 0 0 26 0V82M51 91a13 5 0 0 0 26 0"/>
+      <path d="M427 82h31l-6-6m6 6-6 6m6 10h-31l6-6m-6 6 6 6" stroke="#80e6da"/>
+      <g stroke="#087969">
+        <circle cx="791" cy="91" r="6"/><circle cx="791" cy="76" r="3.5"/><circle cx="791" cy="106" r="3.5"/>
+        <circle cx="806" cy="83" r="3.5"/><circle cx="806" cy="99" r="3.5"/>
+        <path d="M791 80v5m0 12v5m5-14 7-4m-7 10 7 4"/>
+      </g>
+    </g>
+    <g font-size="21" font-weight="bold">
+      <text x="91" y="98">PostgreSQL</text>
+      <text x="472" y="98" fill="white">CDCenter</text>
+      <text x="819" y="98" font-size="20">Apache Kafka</text>
+    </g>
+    <path d="M50 120h194m534 0h172" stroke="#dce6f1"/>
+    <path d="M423 120h170" stroke="#4973aa"/>
+    <g font-size="16" fill="#38526f">
+      <text x="50" y="151">Update order 1001</text>
+      <text x="50" y="178">Insert OrderPaid event</text>
+      <g fill="#e5f0ff">
+        <text x="423" y="151">Map outbox row</text>
+        <text x="423" y="178">Route by aggregate</text>
+      </g>
+      <text x="778" y="151">Topic</text><text x="835" y="151" font-weight="bold">order.events</text>
+      <text x="778" y="178">Key</text><text x="835" y="178" font-weight="bold">1001</text>
+    </g>
+    <g fill="none" stroke-width="2.2">
+      <g stroke="#2563bf" marker-end="url(#forward)">
+        <path d="M264 129H398"/>
+        <path d="M613 129H753"/>
+      </g>
+      <g stroke="#087969" stroke-dasharray="6 4" marker-end="url(#return)">
+        <path d="M864 204v36q0 12-12 12H551q-12 0-12-12v-31"/>
+        <path d="M477 204v36q0 12-12 12H159q-12 0-12-12v-31"/>
+      </g>
+    </g>
+    <g text-anchor="middle" font-weight="bold" font-size="15">
+      <text x="332" y="112" fill="#204f99">WAL stream</text>
+      <text x="685" y="112" fill="#204f99">JSON event</text>
+      <text x="312" y="281" fill="#086758">Confirm safe WAL position</text>
+      <text x="702" y="281" fill="#086758">Acknowledge delivery</text>
+    </g>
+  </g>
+</svg>

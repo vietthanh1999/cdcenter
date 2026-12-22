@@ -5,6 +5,7 @@ This directory is the source of truth for CDCenter's supported behavior and desi
 | Question | Authoritative reference |
 | --- | --- |
 | What can I run today? | [Development and CLI](development.md) |
+| How do I reproduce CI? | [CI steps and pinned tools](development.md#continuous-integration) |
 | What configuration is valid? | [Configuration](configuration.md) |
 | Which package owns a change? | [Project structure](architecture.md#project-structure) |
 | How will events reach Kafka? | [Proposed delivery design](architecture.md#replication-and-routing) |
@@ -24,4 +25,4 @@ This directory is the source of truth for CDCenter's supported behavior and desi
 
 Update the relevant guide and its test in the same pull request as the behavior change. A difference between the documented contract and observed behavior is a defect to resolve before release. Mark proposed behavior explicitly. Link to runnable fixtures instead of maintaining a second copy. When a decision changes, record the replacement and mark the previous decision as superseded.
 
-Run `make docs-check` to verify local Markdown links, package coverage, YAML field coverage, the example connector, CLI output and JSON syntax. These checks cannot determine whether prose matches business intent. Review the affected scenarios and run `make dev-check` for changes to the local stack.
+Run `make docs-check` to verify local Markdown links, package coverage, YAML field coverage, the example connector, CLI output, CI steps, pinned Go and Staticcheck versions, and JSON syntax. These checks cannot determine whether prose matches business intent. Review the affected scenarios and run `make dev-check` for changes to the local stack.

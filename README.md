@@ -15,20 +15,13 @@ An order service needs to record a payment and notify other services. If it cras
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A[Order service] -->|One transaction| DB[(PostgreSQL)]
-    DB -->|Committed outbox inserts| R[CDCenter]
-    R -->|OrderPaid| K[Kafka]
-    K -->|Delivery acknowledgment| R
-    R -->|Confirmed WAL position| DB
-```
+The planned relay delivers application-authored events. Updating a business table alone produces no event.
 
-1. **Write atomically.** The application updates order `1001` and inserts an event into `public.outbox_events`. A rollback cancels both writes.
-2. **Route by aggregate.** The planned relay reads committed inserts through PostgreSQL logical replication. For this example, it sends a [versioned JSON event](docs/architecture.md#kafka-contract) to `order.events` with key `1001`.
-3. **Recover safely.** The relay will advance its checkpoint only after Kafka acknowledges all events through that transaction. A restart can replay events, so consumers should deduplicate by the original `event_id`.
+![Planned outbox delivery from PostgreSQL through CDCenter to Kafka, with acknowledgments flowing back](docs/images/outbox-relay.svg)
 
-Through v1.0.0, the project focuses on application-authored outbox events. Updates to business tables alone produce no events.
+For order `1001`, the application commits the payment and its `OrderPaid` event together. CDCenter will publish the [versioned JSON event](docs/architecture.md#kafka-contract) to `order.events` using the order ID as the key.
+
+The dashed arrows show how the relay tracks progress. CDCenter can advance its [checkpoint](docs/architecture.md#checkpoints-and-recovery) only after Kafka acknowledges every event through that transaction. Consumers should deduplicate by `event_id` because a restart can replay an acknowledged event.
 
 ## Quick start
 
