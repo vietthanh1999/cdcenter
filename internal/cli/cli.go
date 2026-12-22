@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/vietthanh1999/cdcenter/internal/config"
 )
 
 // NewRootCommand returns a fresh command tree for one invocation.
@@ -23,14 +25,18 @@ func NewRootCommand() *cobra.Command {
 	var configPath string
 	run := &cobra.Command{
 		Use:     "run --config <path>",
-		Short:   "Select a CDCenter configuration file (development build)",
+		Short:   "Load a CDCenter YAML configuration (development build)",
 		Example: example,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if strings.TrimSpace(configPath) == "" {
 				return errors.New("--config requires a non-empty file path")
 			}
-			_, err := fmt.Fprintf(cmd.OutOrStdout(), "Selected %q. Configuration loading and streaming are not available yet.\n", configPath)
+			cfg, err := config.Load(configPath)
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Configuration loaded. Connectors: %d. Streaming is not available yet.\n", len(cfg.Connectors))
 			return err
 		},
 	}

@@ -1,0 +1,34 @@
+connectors:
+  - name: commerce-cdc
+    source:
+      type: postgres
+      dsn: ${POSTGRES_DSN}
+      slot: commerce_cdc_slot
+      publication: commerce_publication
+      tables:
+        - public.orders
+        - public.users
+        - public.payments
+
+    pipeline:
+      workers: 8
+      buffer_size: 10000
+
+    sink:
+      type: kafka
+      brokers:
+        - kafka:9092
+      topic_template: "cdc.{{schema}}.{{table}}"
+      partition_key: primary_key
+      producer:
+        batch_size: 131072
+        linger: 10ms
+        compression: zstd
+        acks: all
+
+    delivery:
+      guarantee: at_least_once
+
+metrics:
+  enabled: true
+  port: 9090

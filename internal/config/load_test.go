@@ -1,0 +1,100 @@
+package config_test
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/vietthanh1999/cdcenter/internal/config"
+)
+
+func writeConfig(t *testing.T, text string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "my config.yaml")
+	if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestLoadExample(t *testing.T) {
+	const dsn = "host=localhost password='a: b # $c'\napplication_name=test"
+	t.Setenv("POSTGRES_DSN", dsn)
+	cfg, err := config.Load("../../configs/example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Connectors) != 1 || !cfg.Metrics.Enabled || cfg.Metrics.Port != 9090 {
+		t.Fatal("unexpected connector count or metrics settings")
+	}
+	c := cfg.Connectors[0]
+	if c.Name != "commerce-cdc" || c.Source.Type != "postgres" || c.Source.DSN != dsn ||
+		c.Source.Slot != "commerce_cdc_slot" || c.Source.Publication != "commerce_publication" ||
+		!slices.Equal(c.Source.Tables, []string{"public.orders", "public.users", "public.payments"}) {
+		t.Fatal("unexpected source configuration")
+	}
+	if c.Pipeline.Workers != 8 || c.Pipeline.BufferSize != 10000 || c.Delivery.Guarantee != "at_least_once" {
+		t.Fatal("unexpected pipeline or delivery settings")
+	}
+	if c.Sink.Type != "kafka" || !slices.Equal(c.Sink.Brokers, []string{"kafka:9092"}) ||
+		c.Sink.TopicTemplate != "cdc.{{schema}}.{{table}}" || c.Sink.PartitionKey != "primary_key" {
+		t.Fatal("unexpected sink configuration")
+	}
+	want := config.Producer{BatchSize: 131072, Linger: 10 * time.Millisecond, Compression: "zstd", Acks: "all"}
+	if c.Sink.Producer != want {
+		t.Fatal("unexpected producer settings")
+	}
+}
+
+func TestExpandValues(t *testing.T) {
+	t.Setenv("HOST", "localhost")
+	t.Setenv("PORT", "9092")
+	t.Setenv("ENABLED", "true")
+	path := writeConfig(t, `# ${IGNORED_IN_COMMENT}
+connectors:
+  - sink:
+      brokers: ["${HOST}:${PORT}", "other:9092"]
+metrics:
+  enabled: ${ENABLED}
+  port: ${PORT}
+`)
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Metrics.Enabled || cfg.Metrics.Port != 9092 ||
+		!slices.Equal(cfg.Connectors[0].Sink.Brokers, []string{"localhost:9092", "other:9092"}) {
+		t.Fatal("environment references were not resolved")
+	}
+}
+
+func TestLoadErrors(t *testing.T) {
+	_, err := config.Load(filepath.Join(t.TempDir(), "missing.yaml"))
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected missing file error, got %v", err)
+	}
+	t.Setenv("TEST_SECRET", "private-value")
+	for _, tc := range []struct{ name, text, want string }{
+		{"empty", "", "empty configuration"},
+		{"syntax", "connectors: [private-value", "malformed YAML"},
+		{"wrong root", "- private-value", "mapping"},
+		{"multiple documents", "{}\n---\n{}", "single YAML document"},
+		{"missing variable", "connectors: \n  - name: ${CDCENTER_UNSET_TEST_VAR_32DA}", "CDCENTER_UNSET_TEST_VAR_32DA is not set"},
+		{"invalid type", "metrics:\n  port: ${TEST_SECRET}", "field types"},
+		{"duplicate key", "metrics: {}\nmetrics: {}", "duplicate keys"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := config.Load(writeConfig(t, tc.text))
+			if cfg != nil || err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected error containing %q", tc.want)
+			}
+			if strings.Contains(err.Error(), "private-value") {
+				t.Fatal("configuration error exposed a secret")
+			}
+		})
+	}
+}
