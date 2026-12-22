@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="728" height="848" viewBox="-12 -12 364 424" font-family="Arial, sans-serif" font-size="14">
+<rect x="-12" y="-12" width="100%" height="100%" rx="10" fill="#111827"/>
+<svg x="0" y="0" font-family="-apple-system-body, ui-sans-serif, -apple-system, system-ui, &quot;Segoe UI&quot;, Helvetica, &quot;Apple Color Emoji&quot;, Arial, sans-serif, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;" font-weight="400" data-d-component="svg" fill="currentColor" style="color:rgb(237, 237, 237)" viewBox="0 0 340 400" width="340" height="400" xmlns="http://www.w3.org/2000/svg">
+<rect x="15" y="6" width="310" height="36" rx="6" stroke="#64748b" fill="#64748b" fill-opacity=".08"/>
+<text x="170" y="21" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor">Connector Manager</text>
+<text x="170" y="34" text-anchor="middle" font-size="9" fill="currentColor">Lifecycle · Configuration · Reconnect</text>
+<path d="M120 42 V52" stroke="#0d9488"/>
+<rect x="15" y="52" width="210" height="42" rx="5" stroke="#0d9488" fill="#0d9488" fill-opacity=".07"/>
+<text x="120" y="69" font-size="11" font-weight="600" text-anchor="middle" fill="currentColor">Replication Reader</text>
+<text x="120" y="83" font-size="9" text-anchor="middle" fill="currentColor">Read WAL stream</text>
+<path d="M120 94 V106" stroke="#0d9488"/>
+<rect x="15" y="106" width="210" height="42" rx="5" stroke="#0d9488" fill="#0d9488" fill-opacity=".07"/>
+<text x="120" y="123" font-size="11" font-weight="600" text-anchor="middle" fill="currentColor">Logical Decoder</text>
+<text x="120" y="137" font-size="9" text-anchor="middle" fill="currentColor">Decode pgoutput messages</text>
+<path d="M120 148 V160" stroke="#0d9488"/>
+<rect x="15" y="160" width="210" height="42" rx="5" stroke="#0d9488" fill="#0d9488" fill-opacity=".07"/>
+<text x="120" y="177" font-size="11" font-weight="600" text-anchor="middle" fill="currentColor">Transaction Manager</text>
+<text x="120" y="191" font-size="9" text-anchor="middle" fill="currentColor">Buffer until COMMIT</text>
+<path d="M120 202 V214" stroke="#0d9488"/>
+<rect x="15" y="214" width="210" height="42" rx="5" stroke="#0d9488" fill="#0d9488" fill-opacity=".07"/>
+<text x="120" y="231" font-size="11" font-weight="600" text-anchor="middle" fill="currentColor">Event Processor</text>
+<text x="120" y="245" font-size="9" text-anchor="middle" fill="currentColor">Normalize · Filter · Transform</text>
+<path d="M120 256 V268" stroke="#0d9488"/>
+<rect x="15" y="268" width="210" height="42" rx="5" stroke="#0d9488" fill="#0d9488" fill-opacity=".07"/>
+<text x="120" y="285" font-size="11" font-weight="600" text-anchor="middle" fill="currentColor">Event Router</text>
+<text x="120" y="299" font-size="9" text-anchor="middle" fill="currentColor">Topic mapping · Partition key</text>
+<path d="M120 310 V322" stroke="#0d9488"/>
+<rect x="15" y="322" width="210" height="42" rx="5" stroke="#0d9488" fill="#0d9488" fill-opacity=".07"/>
+<text x="120" y="339" font-size="11" font-weight="600" text-anchor="middle" fill="currentColor">Kafka Sink</text>
+<text x="120" y="353" font-size="9" text-anchor="middle" fill="currentColor">Batch · Compression · Retry</text>
+<rect x="239" y="106" width="86" height="47" rx="5" stroke="#d97706" fill="#d97706" fill-opacity=".08"/>
+<text x="282" y="124" font-size="10" font-weight="600" text-anchor="middle" fill="currentColor">Schema Cache</text>
+<text x="282" y="138" font-size="8" text-anchor="middle" fill="currentColor">Relation metadata</text>
+<path d="M225 129 H239" stroke="#d97706" stroke-dasharray="3 3"/>
+<rect x="239" y="188" width="86" height="47" rx="5" stroke="#d97706" fill="#d97706" fill-opacity=".08"/>
+<text x="282" y="206" font-size="10" font-weight="600" text-anchor="middle" fill="currentColor">Backpressure</text>
+<text x="282" y="220" font-size="8" text-anchor="middle" fill="currentColor">Bounded buffer</text>
+<path d="M225 211 H239" stroke="#d97706" stroke-dasharray="3 3"/>
+<rect x="239" y="270" width="86" height="47" rx="5" stroke="#d97706" fill="#d97706" fill-opacity=".08"/>
+<text x="282" y="288" font-size="10" font-weight="600" text-anchor="middle" fill="currentColor">Checkpoint</text>
+<text x="282" y="302" font-size="8" text-anchor="middle" fill="currentColor">LSN tracking</text>
+<path d="M225 293 H239" stroke="#d97706" stroke-dasharray="3 3"/>
+<rect x="15" y="375" width="310" height="23" rx="4" stroke="#64748b" fill="#64748b" fill-opacity=".08"/>
+<text x="170" y="390" font-size="10" text-anchor="middle" fill="currentColor">Metrics · Logging · Health Check</text>
+</svg>
+</svg>

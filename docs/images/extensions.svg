@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="728" height="448" viewBox="-12 -12 364 224" font-family="Arial, sans-serif" font-size="14">
+<rect x="-12" y="-12" width="100%" height="100%" rx="10" fill="#111827"/>
+<svg x="0" y="0" font-family="-apple-system-body, ui-sans-serif, -apple-system, system-ui, &quot;Segoe UI&quot;, Helvetica, &quot;Apple Color Emoji&quot;, Arial, sans-serif, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;" font-weight="400" data-d-component="svg" fill="currentColor" style="color:rgb(237, 237, 237)" viewBox="0 0 340 200" width="340" height="200" xmlns="http://www.w3.org/2000/svg">
+<text x="52" y="16" font-size="11" font-weight="600" text-anchor="middle" fill="currentColor">Sources</text>
+<text x="170" y="16" font-size="11" font-weight="600" text-anchor="middle" fill="currentColor">Core Engine</text>
+<text x="288" y="16" font-size="11" font-weight="600" text-anchor="middle" fill="currentColor">Sinks</text>
+<rect x="5" y="34" width="94" height="34" rx="5" stroke="#3b82f6" stroke-dasharray="0" fill="#3b82f6" fill-opacity=".09"/>
+<text x="52" y="55" text-anchor="middle" font-size="11" fill="currentColor">PostgreSQL</text>
+<path d="M99 51 H112 V105 H125" stroke="currentColor" opacity=".45" fill="none" stroke-dasharray="0"/>
+<rect x="5" y="88" width="94" height="34" rx="5" stroke="#94a3b8" stroke-dasharray="4 3" fill="#94a3b8" fill-opacity=".09"/>
+<text x="52" y="109" text-anchor="middle" font-size="11" fill="currentColor">MySQL</text>
+<path d="M99 105 H112 V105 H125" stroke="currentColor" opacity=".45" fill="none" stroke-dasharray="3 3"/>
+<rect x="5" y="142" width="94" height="34" rx="5" stroke="#94a3b8" stroke-dasharray="4 3" fill="#94a3b8" fill-opacity=".09"/>
+<text x="52" y="163" text-anchor="middle" font-size="11" fill="currentColor">MongoDB</text>
+<path d="M99 159 H112 V105 H125" stroke="currentColor" opacity=".45" fill="none" stroke-dasharray="3 3"/>
+<rect x="125" y="34" width="90" height="142" rx="6" stroke="#0d9488" fill="#0d9488" fill-opacity=".08"/>
+<text x="170" y="61" font-size="10" text-anchor="middle" fill="currentColor">Decode</text>
+<path d="M138 72 H202" stroke="#0d9488" opacity=".25"/>
+<text x="170" y="93" font-size="10" text-anchor="middle" fill="currentColor">Transform</text>
+<path d="M138 104 H202" stroke="#0d9488" opacity=".25"/>
+<text x="170" y="125" font-size="10" text-anchor="middle" fill="currentColor">Route</text>
+<path d="M138 136 H202" stroke="#0d9488" opacity=".25"/>
+<text x="170" y="157" font-size="10" text-anchor="middle" fill="currentColor">Checkpoint</text>
+<rect x="241" y="34" width="94" height="34" rx="5" stroke="#a855f7" stroke-dasharray="0" fill="#a855f7" fill-opacity=".09"/>
+<text x="288" y="55" text-anchor="middle" font-size="11" fill="currentColor">Kafka</text>
+<path d="M215 105 H228 V51 H241" stroke="currentColor" opacity=".45" fill="none" stroke-dasharray="0"/>
+<rect x="241" y="88" width="94" height="34" rx="5" stroke="#94a3b8" stroke-dasharray="4 3" fill="#94a3b8" fill-opacity=".09"/>
+<text x="288" y="109" text-anchor="middle" font-size="11" fill="currentColor">Pulsar</text>
+<path d="M215 105 H228 V105 H241" stroke="currentColor" opacity=".45" fill="none" stroke-dasharray="3 3"/>
+<rect x="241" y="142" width="94" height="34" rx="5" stroke="#94a3b8" stroke-dasharray="4 3" fill="#94a3b8" fill-opacity=".09"/>
+<text x="288" y="163" text-anchor="middle" font-size="11" fill="currentColor">Webhook</text>
+<path d="M215 105 H228 V159 H241" stroke="currentColor" opacity=".45" fill="none" stroke-dasharray="3 3"/>
+<text x="170" y="195" font-size="9" text-anchor="middle" fill="currentColor">Dashed lines indicate future extensions</text>
+</svg>
+</svg>

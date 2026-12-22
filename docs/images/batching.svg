@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="728" height="408" viewBox="-12 -12 364 204" font-family="Arial, sans-serif" font-size="14">
+<rect x="-12" y="-12" width="100%" height="100%" rx="10" fill="#111827"/>
+<svg x="0" y="0" font-family="-apple-system-body, ui-sans-serif, -apple-system, system-ui, &quot;Segoe UI&quot;, Helvetica, &quot;Apple Color Emoji&quot;, Arial, sans-serif, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;" font-weight="400" data-d-component="svg" fill="currentColor" style="color:rgb(237, 237, 237)" viewBox="0 0 340 180" width="340" height="180" xmlns="http://www.w3.org/2000/svg">
+<text x="170" y="13" font-size="11" text-anchor="middle" fill="currentColor">Incoming events</text>
+<rect x="28" y="23" width="32" height="25" rx="4" stroke="#3b82f6" fill="#3b82f6" fill-opacity=".13"/>
+<text x="44" y="39" font-size="10" text-anchor="middle" fill="currentColor">E1</text>
+<rect x="64" y="23" width="32" height="25" rx="4" stroke="#3b82f6" fill="#3b82f6" fill-opacity=".13"/>
+<text x="80" y="39" font-size="10" text-anchor="middle" fill="currentColor">E2</text>
+<rect x="100" y="23" width="32" height="25" rx="4" stroke="#3b82f6" fill="#3b82f6" fill-opacity=".13"/>
+<text x="116" y="39" font-size="10" text-anchor="middle" fill="currentColor">E3</text>
+<rect x="136" y="23" width="32" height="25" rx="4" stroke="#3b82f6" fill="#3b82f6" fill-opacity=".13"/>
+<text x="152" y="39" font-size="10" text-anchor="middle" fill="currentColor">E4</text>
+<rect x="172" y="23" width="32" height="25" rx="4" stroke="#3b82f6" fill="#3b82f6" fill-opacity=".13"/>
+<text x="188" y="39" font-size="10" text-anchor="middle" fill="currentColor">E5</text>
+<rect x="208" y="23" width="32" height="25" rx="4" stroke="#3b82f6" fill="#3b82f6" fill-opacity=".13"/>
+<text x="224" y="39" font-size="10" text-anchor="middle" fill="currentColor">E6</text>
+<rect x="244" y="23" width="32" height="25" rx="4" stroke="#3b82f6" fill="#3b82f6" fill-opacity=".13"/>
+<text x="260" y="39" font-size="10" text-anchor="middle" fill="currentColor">E7</text>
+<rect x="280" y="23" width="32" height="25" rx="4" stroke="#3b82f6" fill="#3b82f6" fill-opacity=".13"/>
+<text x="296" y="39" font-size="10" text-anchor="middle" fill="currentColor">E8</text>
+<path d="M170 49 V65" stroke="currentColor"/>
+<path d="M166 60 L170 66 L174 60" fill="currentColor"/>
+<rect x="28" y="68" width="284" height="53" rx="6" stroke="#0d9488" fill="#0d9488" fill-opacity=".07"/>
+<text x="170" y="83" font-size="10" font-weight="bold" text-anchor="middle" fill="#0d9488">Producer accumulator</text>
+<rect x="39" y="91" width="127" height="22" rx="4" fill="#0d9488" fill-opacity=".17"/>
+<text x="102" y="105" font-size="10" text-anchor="middle" fill="currentColor">Batch: E1 – E4</text>
+<path d="M102 121 V140" stroke="#0d9488"/>
+<rect x="39" y="141" width="127" height="29" rx="5" stroke="#a855f7" fill="#a855f7" fill-opacity=".1"/>
+<text x="102" y="159" font-size="10" text-anchor="middle" fill="currentColor">Kafka Partition 0</text>
+<rect x="174" y="91" width="127" height="22" rx="4" fill="#0d9488" fill-opacity=".17"/>
+<text x="237" y="105" font-size="10" text-anchor="middle" fill="currentColor">Batch: E5 – E8</text>
+<path d="M237 121 V140" stroke="#0d9488"/>
+<rect x="174" y="141" width="127" height="29" rx="5" stroke="#a855f7" fill="#a855f7" fill-opacity=".1"/>
+<text x="237" y="159" font-size="10" text-anchor="middle" fill="currentColor">Kafka Partition 1</text>
+</svg>
+</svg>

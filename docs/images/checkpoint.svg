@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="728" height="268" viewBox="-12 -12 364 134" font-family="Arial, sans-serif" font-size="14">
+<rect x="-12" y="-12" width="100%" height="100%" rx="10" fill="#111827"/>
+<svg x="0" y="0" font-family="-apple-system-body, ui-sans-serif, -apple-system, system-ui, &quot;Segoe UI&quot;, Helvetica, &quot;Apple Color Emoji&quot;, Arial, sans-serif, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;" font-weight="400" data-d-component="svg" fill="currentColor" style="color:rgb(237, 237, 237)" viewBox="0 0 340 110" width="340" height="110" xmlns="http://www.w3.org/2000/svg">
+<rect x="5" y="26" width="50" height="37" rx="4" stroke="#16a34a" fill="#16a34a" fill-opacity=".13"/>
+<text x="30" y="41" font-size="10" text-anchor="middle" fill="currentColor">LSN</text>
+<text x="30" y="54" font-size="11" text-anchor="middle" font-weight="600" fill="currentColor">100</text>
+<rect x="61" y="26" width="50" height="37" rx="4" stroke="#16a34a" fill="#16a34a" fill-opacity=".13"/>
+<text x="86" y="41" font-size="10" text-anchor="middle" fill="currentColor">LSN</text>
+<text x="86" y="54" font-size="11" text-anchor="middle" font-weight="600" fill="currentColor">101</text>
+<rect x="117" y="26" width="50" height="37" rx="4" stroke="#16a34a" fill="#16a34a" fill-opacity=".13"/>
+<text x="142" y="41" font-size="10" text-anchor="middle" fill="currentColor">LSN</text>
+<text x="142" y="54" font-size="11" text-anchor="middle" font-weight="600" fill="currentColor">102</text>
+<rect x="173" y="26" width="50" height="37" rx="4" stroke="#d97706" fill="#d97706" fill-opacity=".13"/>
+<text x="198" y="41" font-size="10" text-anchor="middle" fill="currentColor">LSN</text>
+<text x="198" y="54" font-size="11" text-anchor="middle" font-weight="600" fill="currentColor">103</text>
+<rect x="229" y="26" width="50" height="37" rx="4" stroke="#94a3b8" fill="#94a3b8" fill-opacity=".13"/>
+<text x="254" y="41" font-size="10" text-anchor="middle" fill="currentColor">LSN</text>
+<text x="254" y="54" font-size="11" text-anchor="middle" font-weight="600" fill="currentColor">104</text>
+<rect x="285" y="26" width="50" height="37" rx="4" stroke="#94a3b8" fill="#94a3b8" fill-opacity=".13"/>
+<text x="310" y="41" font-size="10" text-anchor="middle" fill="currentColor">LSN</text>
+<text x="310" y="54" font-size="11" text-anchor="middle" font-weight="600" fill="currentColor">105</text>
+<path d="M142 66 V80" stroke="#16a34a" stroke-width="1.5"/>
+<text x="142" y="93" font-size="10" text-anchor="middle" fill="#16a34a">Confirmed LSN</text>
+<path d="M198 23 V12" stroke="#d97706"/>
+<text x="198" y="9" font-size="9" text-anchor="middle" fill="#d97706">Processing</text>
+</svg>
+</svg>
