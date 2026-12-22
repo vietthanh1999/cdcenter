@@ -63,7 +63,7 @@
     </g>
     <g text-anchor="middle" font-weight="bold" font-size="15">
       <text x="332" y="112" fill="#204f99">WAL stream</text>
-      <text x="685" y="112" fill="#204f99">JSON event</text>
+      <text x="685" y="112" fill="#204f99">JSON or Avro</text>
       <text x="312" y="281" fill="#086758">Confirm safe WAL position</text>
       <text x="702" y="281" fill="#086758">Acknowledge delivery</text>
     </g>

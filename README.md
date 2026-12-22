@@ -23,9 +23,20 @@ The planned relay delivers application-authored events. Updating a business tabl
 
 ![Planned outbox delivery from PostgreSQL through CDCenter to Kafka, with acknowledgments flowing back](docs/images/outbox-relay.svg)
 
-For order `1001`, the application commits the payment and its `OrderPaid` event together. CDCenter will publish the [versioned JSON event](docs/architecture.md#kafka-contract) to `order.events` using the order ID as the key.
+For order `1001`, the application commits the payment and its `OrderPaid` event together. CDCenter will publish the [versioned event](docs/architecture.md#kafka-contract) to `order.events` using the order ID as the key.
 
 The dashed arrows show how the relay tracks progress. CDCenter can advance its [checkpoint](docs/architecture.md#checkpoints-and-recovery) only after Kafka acknowledges every event through that transaction. Consumers should deduplicate by `event_id` because a restart can replay an acknowledged event.
+
+## Planned Kafka formats
+
+Each connector will use one value format. Both preserve the application event ID, aggregate key, event version and Kafka headers.
+
+| Format | When to use it | Infrastructure |
+| --- | --- | --- |
+| JSON (default) | Consumers expect readable UTF-8 events | Kafka only for delivery |
+| Apache Avro | Consumers need typed events and centrally managed schema compatibility | Kafka and an external Schema Registry |
+
+Both formats are [planned for v0.3.0](ROADMAP.md#event-encoding) with production validation by v1.0.0. The current CLI does not support serialization settings yet.
 
 ## Quick start
 

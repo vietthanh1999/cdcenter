@@ -2,6 +2,8 @@
 
 The CLI accepts one YAML mapping. Start with the [tested example](../configs/example.yaml) and [run the checker](development.md#validate-a-connector). Paths below are relative to each entry in `connectors`, except for the root fields `connectors` and `metrics.*`. Each required outbox mapping must name a distinct column. Configuring delivery options does not start a producer.
 
+> **Planned for v0.3.0.** The [JSON and Avro settings](architecture.md#value-encoding) are design proposals. Omit the serialization block when running the current CLI.
+
 | Field | Current rule or purpose |
 | --- | --- |
 | `connectors` | Nonempty list of connector definitions. |

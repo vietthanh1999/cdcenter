@@ -35,7 +35,9 @@ Introduce these packages as the corresponding behavior ships. Keep command parsi
 | --- | --- |
 | `internal/outbox` | Mapping outbox columns to the application event contract |
 | `internal/relay` | Connector lifecycle, bounded queues, per-aggregate ordering, retries and shutdown |
-| `internal/sink/kafka` | Topic selection, JSON encoding, record keys, headers and delivery reports |
+| `internal/encoding` | JSON and Avro encoders for a common event, independent of the Kafka producer |
+| `internal/schemaregistry` | External registry client, schema resolution and bounded cache for Avro |
+| `internal/sink/kafka` | Topic selection, record keys, headers, encoded values and delivery reports |
 | `internal/checkpoint` | Tracking which consecutive transactions have received all required delivery acknowledgments |
 
 The relay coordinates source and sink through small interfaces defined where they are used. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. Only the checkpoint tracker decides which position is safe to send back to PostgreSQL.
@@ -67,13 +69,15 @@ The planned mapper separates physical column names from the public event contrac
 | Logical mapping | Example column | Destination |
 | --- | --- | --- |
 | `id` | `id` | Application-supplied `event_id` for deduplication |
-| `aggregate_type` | `aggregate_type` | Topic token and JSON field |
-| `aggregate_id` | `aggregate_id` | Kafka record key and JSON field |
+| `aggregate_type` | `aggregate_type` | Topic token and event field |
+| `aggregate_id` | `aggregate_id` | Kafka record key and event field |
 | `event_type` | `event_type` | Business event name |
 | `event_version` | `event_version` | Positive application contract version |
-| `payload` | `payload` | Embedded JSON value |
+| `payload` | `payload` | Embedded JSON value or typed Avro payload |
 | `timestamp` | `created_at` | UTC `occurred_at` from the application |
 | `headers` | `headers` | Optional string map sent as Kafka headers |
+
+The default JSON encoder will produce the following Kafka value.
 
 ```json
 {
@@ -87,7 +91,27 @@ The planned mapper separates physical column names from the public event contrac
 }
 ```
 
-Through v1.0.0 the planned wire format is UTF-8 JSON. Keep encoding separate from transport. Avro and a Schema Registry are outside this release scope. Producers and consumers must agree on compatible versions. The version field alone cannot enforce compatibility.
+### Value encoding
+
+[ADR 0007](adr/0007-event-formats.md) defines two planned encoders. The connector selects one at startup. The relay routes the event first, then passes the topic and logical event to the encoder. Only the Kafka value changes. Keys, headers, ordering and acknowledgment rules stay the same.
+
+| Planned connector setting | Behavior |
+| --- | --- |
+| `serialization.format` | Defaults to `json`. Accept `avro` explicitly. Reject unknown formats. |
+| `serialization.schema_registry.url` | Required for Avro. JSON never opens a registry connection. |
+| `serialization.schema_registry.auto_register` | Defaults to `false`. Only pre-registered schemas are in scope for v1.0.0. |
+
+**JSON** uses UTF-8 and embeds the payload as a JSON value. Preserve nested objects and large integers. Application teams test reader compatibility when changing the contract.
+
+**Avro** uses an external Confluent-compatible Schema Registry. The application still writes JSON to the outbox. For each destination topic, event type and application version, operators map the event to a subject and pinned schema revision. This lets multiple event types share a topic. The registry schema ID, subject revision and application `event_version` have separate meanings.
+
+1. Resolve the pinned writer schema and ID. Cache them by registry, subject and revision with bounded capacity. Never select the latest revision implicitly.
+2. Encode the entire event as an Avro record. Map the JSON payload to its declared Avro fields without lossy coercion. For the example above, the payload contains a numeric `order_id`.
+3. Prefix the binary record with a zero byte and the four-byte big-endian schema ID. Consumers use that ID to fetch the writer schema and decode the record.
+
+Validate schema compatibility before deployment and retain mappings and schemas for historical replay. Retry transient registry errors with bounded backoff. A missing mapping, incompatible payload or unresolved schema blocks delivery and checkpoint advancement for that transaction. Never fall back to JSON.
+
+**Migration** requires a new topic. Provision its schemas and consumers, coordinate a cutover at a known delivery boundary and reconcile event IDs before retiring the old topic. Keep the previous route available for rollback. Reject conflicting formats on a shared topic within a configuration.
 
 ## Replication and routing
 
@@ -128,7 +152,7 @@ WAL retention protects replication recovery. Outbox retention preserves the even
 
 - **MVP** — Establish the slot before accepting live writes. Account for existing rows separately. Do not delete rows solely because they are old.
 - **v0.7.0** — Define durable delivery evidence and a replay window before enabling cleanup. Protect unconfirmed rows and active replay ranges. Delete eligible rows in bounded batches.
-- **Replay** — Read only retained outbox events. Preserve their original IDs, timestamps, versions, payloads, headers and keys. Track replay separately from live checkpoints. Coordinate the cutover with live traffic to avoid gaps and document ordering limits.
+- **Replay** — Read only retained outbox events. Resolve the original writer schema for Avro replay. Preserve their original IDs, timestamps, versions, payloads, headers and keys. Track replay separately from live checkpoints. Coordinate the cutover with live traffic to avoid gaps and document ordering limits.
 - **Missing history** — If neither WAL nor retained events cover a gap, report it and reconcile with the application owner. A current business row cannot recreate past domain events.
 
 See the [retention and replay milestone](https://github.com/vietthanh1999/cdcenter/milestone/7) for the planned safeguards and tests.

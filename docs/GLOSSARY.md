@@ -11,3 +11,9 @@
 **Replay** — Redelivery of a previously recorded event with its original identity.
 
 **Retention window** — The period for which historical events remain available for replay.
+
+**Event version** — The application’s version of a business event contract. It remains stable across encodings.
+
+**Writer schema** — The Avro schema used to encode a particular record.
+
+**Schema Registry** — An external service that stores schemas under named subjects. A subject revision selects a schema within that subject. The schema ID in an Avro record lets a consumer retrieve the writer schema.

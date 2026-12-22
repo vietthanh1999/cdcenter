@@ -22,9 +22,10 @@ The [CDCenter wordmark](brand/cdcenter.png) uses indigo lettering and an orange 
 - [0001 · Limit capture to the transactional outbox](adr/0001-outbox.md)
 - [0002 · Capture inserts with logical replication](adr/0002-logical-replication.md)
 - [0003 · Deliver at least once](adr/0003-delivery.md)
-- [0004 · Encode versioned JSON](adr/0004-encoding.md)
+- [0004 · Start with versioned JSON (superseded)](adr/0004-encoding.md)
 - [0005 · Order by aggregate](adr/0005-ordering.md)
 - [0006 · Keep infrastructure dependencies at package boundaries](adr/0006-packages.md)
+- [0007 · Select JSON or Avro per connector](adr/0007-event-formats.md)
 
 ## Keeping the contract current
 
