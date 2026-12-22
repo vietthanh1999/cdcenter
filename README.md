@@ -4,61 +4,52 @@
 [![Open issues](https://img.shields.io/github/issues/vietthanh1999/cdcenter)](https://github.com/vietthanh1999/cdcenter/issues)
 [![GitHub stars](https://img.shields.io/github/stars/vietthanh1999/cdcenter)](https://github.com/vietthanh1999/cdcenter/stargazers)
 
-CDCenter is a change data capture (CDC) project for streaming committed row changes from **PostgreSQL to Apache Kafka**. The goal is a single Go binary that reads PostgreSQL's logical replication stream and publishes directly to Kafka.
+CDCenter is a **transactional outbox relay** for PostgreSQL and Apache Kafka, written in Go. An application records a business event in the same transaction as its business update. CDCenter aims to deliver that event to Kafka through PostgreSQL logical replication.
 
-> **Early development.** The CLI loads YAML configuration. PostgreSQL streaming and Kafka publishing are planned.
+> **Early development.** The CLI loads and validates outbox configuration. WAL streaming and Kafka publishing are planned. Through v1.0.0, the project focuses exclusively on outbox events.
 
 [Architecture](docs/architecture.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
 
-## Build from source
+## Try the configuration checker
 
 With Go 1.24 or later, run these commands from the repository root.
 
 ```sh
 go build ./cmd/cdc
 go test ./...
-./cdc --help
-./cdc run --help
 POSTGRES_DSN='postgres://localhost/commerce' ./cdc run --config configs/example.yaml
 ```
 
-The `run` command loads [the example configuration](configs/example.yaml) and reports the connector count without connecting to PostgreSQL or Kafka. A successful load checks YAML syntax and field types. Connector validation is planned in [issue #4](https://github.com/vietthanh1999/cdcenter/issues/4).
-
-Use `${NAME}` in YAML values to reference environment variables. Leave numeric and boolean references unquoted. An unset variable stops the command with an error. Keep credentials out of committed files.
-
-## How it works
+Expected output
 
 ```text
-PostgreSQL  ── logical replication ──▶  CDCenter  ── keyed events ──▶  Kafka
+Configuration validated. Connectors: 1. Streaming is not available yet.
 ```
 
-Suppose a customer pays for order `1001`. The application commits its usual update.
+The [example](configs/example.yaml) uses a placeholder DSN. No database or broker is needed for this check. The CLI resolves `${NAME}` references, checks the configuration, and reports the first invalid field by its YAML path. Keep credentials outside version control.
 
-```sql
-UPDATE public.orders SET status = 'PAID' WHERE id = 1001;
+## From a payment to a Kafka event
+
+Suppose an order moves from `PENDING` to `PAID`. The order service updates the order and inserts an `OrderPaid` event into `public.outbox_events` in one transaction. A rollback cancels both writes. An order update without an outbox insert produces no event.
+
+```text
+Order service ── one transaction ──┬── orders
+                                  └── outbox_events ── WAL ──▶ CDCenter ──▶ Kafka
 ```
 
-Under the proposed design, CDCenter publishes an `UPDATE` event to `cdc.public.orders` with key `1001`. Consumers can follow the order's status changes in sequence without polling the orders table or adding a database trigger.
+The planned relay reads committed outbox inserts, preserves the application event ID, and routes the example to `order.events` with key `1001`. The Kafka value is a versioned JSON event. Optional headers travel separately.
 
-[See the full JSON event](docs/architecture.md#proposed-event-format) · [Explore the YAML configuration](docs/architecture.md#8-proposed-connector-configuration)
+[See the SQL transaction](docs/architecture.md#atomic-write) · [Inspect the event](docs/architecture.md#kafka-contract) · [Configure the relay](docs/architecture.md#configuration-rules)
 
-## What to expect from the MVP
+## Delivery and recovery
 
-- **Direct replication.** Read inserts, updates, and deletes from selected tables through PostgreSQL's `pgoutput` plugin. No JVM or Kafka Connect cluster is required in the proposed deployment.
-- **Ordering by key.** Route changes for the same primary key to the same Kafka partition. The design does not guarantee ordering across keys.
-- **At-least-once delivery.** Advance the PostgreSQL checkpoint only after Kafka acknowledges every event through that transaction. Consumers should deduplicate replayed events by ID.
+The [v0.4.0 MVP](https://github.com/vietthanh1999/cdcenter/milestone/4) targets at-least-once delivery from a valid replication slot with retained WAL. A crash after Kafka acknowledgment can replay events. Consumers should deduplicate by event ID.
 
-The MVP targets new changes from the replication start point. Copying existing rows is planned for [v0.7.0](https://github.com/vietthanh1999/cdcenter/milestone/7).
-
-## Project roadmap
-
-The [first milestone](https://github.com/vietthanh1999/cdcenter/milestone/1) covers the Go module, CLI, configuration, and local development environment. The [v0.4.0 MVP](https://github.com/vietthanh1999/cdcenter/milestone/4) adds recovery testing to the PostgreSQL-to-Kafka pipeline.
-
-See the [full roadmap](ROADMAP.md) for all eight milestones.
+[Outbox retention and replay](https://github.com/vietthanh1999/cdcenter/milestone/7) are planned for v0.7.0. Generic business-table replication and snapshots are outside the [v1.0.0 roadmap](ROADMAP.md).
 
 ## Contributing
 
-Start with the [contribution guide](CONTRIBUTING.md) or browse [good first issues](https://github.com/vietthanh1999/cdcenter/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22). Design feedback is especially useful on [checkpoint recovery](docs/architecture.md#4-checkpoints-and-recovery) and [backpressure](docs/architecture.md#6-backpressure-and-wal-retention).
+Read the [contribution guide](CONTRIBUTING.md) or browse [open issues](https://github.com/vietthanh1999/cdcenter/issues). Examples of failure scenarios are especially useful for [checkpoint recovery](docs/architecture.md#checkpoints-and-recovery) and [replay](docs/architecture.md#retention-and-replay).
 
 ## License
 

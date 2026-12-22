@@ -11,17 +11,30 @@ type Config struct {
 type Connector struct {
 	Name     string   `yaml:"name"`
 	Source   Source   `yaml:"source"`
+	Outbox   Outbox   `yaml:"outbox"`
 	Pipeline Pipeline `yaml:"pipeline"`
 	Sink     Sink     `yaml:"sink"`
 	Delivery Delivery `yaml:"delivery"`
 }
 
 type Source struct {
-	Type        string   `yaml:"type"`
-	DSN         string   `yaml:"dsn"`
-	Slot        string   `yaml:"slot"`
-	Publication string   `yaml:"publication"`
-	Tables      []string `yaml:"tables"`
+	Type        string `yaml:"type"`
+	DSN         string `yaml:"dsn"`
+	Slot        string `yaml:"slot"`
+	Publication string `yaml:"publication"`
+	Table       string `yaml:"table"`
+}
+
+// Outbox maps logical event fields to physical columns in the source table.
+type Outbox struct {
+	ID            string `yaml:"id"`
+	AggregateType string `yaml:"aggregate_type"`
+	AggregateID   string `yaml:"aggregate_id"`
+	EventType     string `yaml:"event_type"`
+	EventVersion  string `yaml:"event_version"`
+	Payload       string `yaml:"payload"`
+	Headers       string `yaml:"headers"`
+	Timestamp     string `yaml:"timestamp"`
 }
 
 type Pipeline struct {

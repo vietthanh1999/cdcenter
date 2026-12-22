@@ -16,7 +16,7 @@ func NewRootCommand() *cobra.Command {
 	const example = "  cdc run --config config.yaml"
 	root := &cobra.Command{
 		Use:           "cdc",
-		Short:         "CDCenter streams PostgreSQL changes to Kafka",
+		Short:         "CDCenter transactional outbox relay for PostgreSQL and Kafka",
 		Example:       example,
 		SilenceErrors: true,
 		SilenceUsage:  true,
@@ -25,7 +25,7 @@ func NewRootCommand() *cobra.Command {
 	var configPath string
 	run := &cobra.Command{
 		Use:     "run --config <path>",
-		Short:   "Load a CDCenter YAML configuration (development build)",
+		Short:   "Load and validate an outbox configuration (development build)",
 		Example: example,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -36,7 +36,10 @@ func NewRootCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Configuration loaded. Connectors: %d. Streaming is not available yet.\n", len(cfg.Connectors))
+			if err := cfg.Validate(); err != nil {
+				return fmt.Errorf("invalid configuration: %w", err)
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Configuration validated. Connectors: %d. Streaming is not available yet.\n", len(cfg.Connectors))
 			return err
 		},
 	}

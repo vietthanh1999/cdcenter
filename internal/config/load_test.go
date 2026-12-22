@@ -32,16 +32,20 @@ func TestLoadExample(t *testing.T) {
 		t.Fatal("unexpected connector count or metrics settings")
 	}
 	c := cfg.Connectors[0]
-	if c.Name != "commerce-cdc" || c.Source.Type != "postgres" || c.Source.DSN != dsn ||
-		c.Source.Slot != "commerce_cdc_slot" || c.Source.Publication != "commerce_publication" ||
-		!slices.Equal(c.Source.Tables, []string{"public.orders", "public.users", "public.payments"}) {
+	if c.Name != "order-service" || c.Source.Type != "postgres" || c.Source.DSN != dsn ||
+		c.Source.Slot != "order_outbox_slot" || c.Source.Publication != "order_outbox_pub" ||
+		c.Source.Table != "public.outbox_events" {
 		t.Fatal("unexpected source configuration")
+	}
+	mapping := config.Outbox{ID: "id", AggregateType: "aggregate_type", AggregateID: "aggregate_id", EventType: "event_type", EventVersion: "event_version", Payload: "payload", Headers: "headers", Timestamp: "created_at"}
+	if c.Outbox != mapping {
+		t.Fatal("unexpected outbox column mapping")
 	}
 	if c.Pipeline.Workers != 8 || c.Pipeline.BufferSize != 10000 || c.Delivery.Guarantee != "at_least_once" {
 		t.Fatal("unexpected pipeline or delivery settings")
 	}
 	if c.Sink.Type != "kafka" || !slices.Equal(c.Sink.Brokers, []string{"kafka:9092"}) ||
-		c.Sink.TopicTemplate != "cdc.{{schema}}.{{table}}" || c.Sink.PartitionKey != "primary_key" {
+		c.Sink.TopicTemplate != "{{aggregate_type}}.events" || c.Sink.PartitionKey != "aggregate_id" {
 		t.Fatal("unexpected sink configuration")
 	}
 	want := config.Producer{BatchSize: 131072, Linger: 10 * time.Millisecond, Compression: "zstd", Acks: "all"}
@@ -80,6 +84,8 @@ func TestLoadErrors(t *testing.T) {
 	t.Setenv("TEST_SECRET", "private-value")
 	for _, tc := range []struct{ name, text, want string }{
 		{"empty", "", "empty configuration"},
+		{"legacy tables", "connectors: [{source: {tables: [public.orders]}}]", "source.tables is unsupported"},
+		{"mixed tables", "connectors: [{source: {table: public.outbox, tables: [public.orders]}}]", "source.tables is unsupported"},
 		{"syntax", "connectors: [private-value", "malformed YAML"},
 		{"wrong root", "- private-value", "mapping"},
 		{"multiple documents", "{}\n---\n{}", "single YAML document"},

@@ -48,6 +48,10 @@ var variable = regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*\}`)
 func expandValues(node *yaml.Node) error {
 	for i, child := range node.Content {
 		if node.Kind == yaml.MappingNode && i%2 == 0 {
+			// Reject legacy lists even when a new table setting is also present.
+			if child.Value == "tables" {
+				return fmt.Errorf("line %d: source.tables is unsupported, use source.table for one outbox", child.Line)
+			}
 			continue
 		}
 		if err := expandValues(child); err != nil {

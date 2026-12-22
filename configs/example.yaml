@@ -1,14 +1,21 @@
 connectors:
-  - name: commerce-cdc
+  - name: order-service
     source:
       type: postgres
       dsn: ${POSTGRES_DSN}
-      slot: commerce_cdc_slot
-      publication: commerce_publication
-      tables:
-        - public.orders
-        - public.users
-        - public.payments
+      slot: order_outbox_slot
+      publication: order_outbox_pub
+      table: public.outbox_events
+
+    outbox:
+      id: id
+      aggregate_type: aggregate_type
+      aggregate_id: aggregate_id
+      event_type: event_type
+      event_version: event_version
+      payload: payload
+      headers: headers
+      timestamp: created_at
 
     pipeline:
       workers: 8
@@ -18,8 +25,8 @@ connectors:
       type: kafka
       brokers:
         - kafka:9092
-      topic_template: "cdc.{{schema}}.{{table}}"
-      partition_key: primary_key
+      topic_template: "{{aggregate_type}}.events"
+      partition_key: aggregate_id
       producer:
         batch_size: 131072
         linger: 10ms
