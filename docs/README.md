@@ -8,6 +8,7 @@ This directory is the source of truth for CDCenter's supported behavior and desi
 | How do I reproduce CI? | [CI steps and pinned tools](development.md#continuous-integration) |
 | How do I test SQL and replication connections? | [PostgreSQL connection check](development.md#postgresql-connection-check) |
 | Which publications are compatible? | [Outbox publication](architecture.md#outbox-publication) |
+| How do I provision a slot or resume safely? | [Logical replication slot](architecture.md#logical-replication-slot) |
 | What configuration is valid? | [Configuration](configuration.md) |
 | Which package owns a change? | [Project structure](architecture.md#project-structure) |
 | How will events reach Kafka? | [Proposed delivery design](architecture.md#replication-and-routing) |

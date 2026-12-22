@@ -15,7 +15,7 @@
 An order service needs to record a payment and notify other services. If it crashes after updating the order but before publishing to Kafka, the notification can be lost. With the transactional outbox pattern, the service saves the order update and an `OrderPaid` event in one PostgreSQL transaction. CDCenter is designed to deliver the committed event to Kafka.
 
 > [!IMPORTANT]
-> **Early development.** You can validate connector configuration and run the outbox example locally today. The [PostgreSQL adapter](docs/architecture.md#postgresql-sessions) opens separate SQL and logical replication sessions and can [create or verify an insert-only publication](docs/architecture.md#outbox-publication). Reading PostgreSQL’s write-ahead log (WAL) and publishing to Kafka are still on the [roadmap](ROADMAP.md).
+> **Early development.** You can validate connector configuration and run the outbox example locally today. The [PostgreSQL adapter](docs/architecture.md#postgresql-sessions) can [verify or create an insert-only publication](docs/architecture.md#outbox-publication) and [provision or reopen a logical slot](docs/architecture.md#logical-replication-slot) without resetting saved progress. Reading PostgreSQL’s write-ahead log (WAL) and publishing to Kafka are still on the [roadmap](ROADMAP.md).
 
 ## How it works
 

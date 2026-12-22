@@ -10,7 +10,7 @@ The CLI accepts one YAML mapping. Start with the [tested example](../configs/exa
 | `name` | Nonblank and unique after trimming whitespace. Names are case-sensitive and appear in logs. |
 | `source.type` | Use `postgres`. |
 | `source.dsn` | Nonblank connection string. Supply it via `${POSTGRES_DSN}`. |
-| `source.slot` | Nonblank logical slot name. |
+| `source.slot` | The CLI requires a nonblank name. The [slot adapter](architecture.md#logical-replication-slot) accepts 1–63 lowercase ASCII letters, digits or underscores. Reserve a distinct slot for each connector. |
 | `source.publication` | Nonblank publication name. See [database-side checks](architecture.md#outbox-publication) for the insert-only contract. |
 | `source.table` | One schema-qualified outbox table, for example `public.outbox_events`. |
 | `outbox.id` | Application event ID column. |
@@ -37,4 +37,4 @@ The CLI accepts one YAML mapping. Start with the [tested example](../configs/exa
 
 Schema, table and column names use simple identifiers beginning with an ASCII letter or underscore followed by letters, digits or underscores. The CLI resolves `${NAME}` in YAML values before validation. Leave numeric and boolean references unquoted. Unset variables stop loading.
 
-**Migration from the earlier draft.** Replace `source.tables` with a single `source.table`, add the `outbox` mappings, and replace table-based topic and primary-key routing. There is no direct CDC mode. Validation is local. The adapter checks publication scope separately on its SQL session. The CLI does not check database permissions or actual column compatibility.
+**Migration from the earlier draft.** Replace `source.tables` with a single `source.table`, add the `outbox` mappings, and replace table-based topic and primary-key routing. There is no direct CDC mode. Validation is local. The adapter checks publication scope and slot state on its SQL session. The CLI does not check database permissions or actual column compatibility.
