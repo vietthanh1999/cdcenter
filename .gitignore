@@ -1,3 +1,6 @@
 /doc.md
 /cdcenter-doc.zip
 .DS_Store
+
+# Local output of go build ./cmd/cdc
+/cdc

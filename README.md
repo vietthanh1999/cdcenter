@@ -6,9 +6,21 @@
 
 CDCenter is a change data capture (CDC) project for streaming committed row changes from **PostgreSQL to Apache Kafka**. The goal is a single Go binary that reads PostgreSQL's logical replication stream and publishes directly to Kafka.
 
-> **Design phase.** You can review the architecture and contribute to the implementation plan today. There is no executable or installable release yet.
+> **Early development.** The executable prints a development status message. PostgreSQL streaming and Kafka publishing are planned.
 
 [Architecture](docs/architecture.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
+
+## Build from source
+
+With Go 1.24 or later, run these commands from the repository root.
+
+```sh
+go build ./cmd/cdc
+go test ./...
+./cdc
+```
+
+This smoke test requires no running PostgreSQL or Kafka services.
 
 ## How it works
 
