@@ -200,10 +200,10 @@ metrics:
 
 The template maps `public.orders` to `cdc.public.orders`. Once snapshot support is available, the proposed option is `snapshot: { mode: initial }` under `source`.
 
-The planned CLI invocation assumes a built executable and a matching configuration file.
+The CLI accepts the following invocation. Loading the file and starting replication are planned.
 
 ```bash
-cdc-engine run --config config.yaml
+./cdc run --config config.yaml
 ```
 
 ## 9. Technology and proposed layout
