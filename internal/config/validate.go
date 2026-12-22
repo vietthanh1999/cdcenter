@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -43,7 +44,10 @@ func (c Connector) validate() error {
 	case strings.TrimSpace(c.Source.Publication) == "":
 		return errors.New("source.publication: required")
 	}
-	if err := validateList("source.tables", c.Source.Tables); err != nil {
+	if !qualifiedTable.MatchString(c.Source.Table) {
+		return errors.New("source.table: expected one schema-qualified outbox table")
+	}
+	if err := c.Outbox.validate(); err != nil {
 		return err
 	}
 	switch {
@@ -58,10 +62,10 @@ func (c Connector) validate() error {
 		return err
 	}
 	switch {
-	case strings.TrimSpace(c.Sink.TopicTemplate) == "":
-		return errors.New("sink.topic_template: required")
-	case strings.TrimSpace(c.Sink.PartitionKey) == "":
-		return errors.New("sink.partition_key: required")
+	case !topicTemplate.MatchString(c.Sink.TopicTemplate):
+		return errors.New("sink.topic_template: expected {{aggregate_type}} with optional topic prefix and suffix")
+	case c.Sink.PartitionKey != "aggregate_id":
+		return errors.New("sink.partition_key: must be aggregate_id")
 	case c.Sink.Producer.BatchSize <= 0:
 		return errors.New("sink.producer.batch_size: must be positive")
 	case c.Sink.Producer.Linger < 0:
@@ -82,6 +86,36 @@ func validateList(path string, values []string) error {
 		if strings.TrimSpace(value) == "" {
 			return fmt.Errorf("%s[%d]: cannot be blank", path, i)
 		}
+	}
+	return nil
+}
+
+const identifier = `[a-zA-Z_][a-zA-Z0-9_]*`
+
+var (
+	qualifiedTable = regexp.MustCompile("^" + identifier + "[.]" + identifier + "$")
+	columnName     = regexp.MustCompile("^" + identifier + "$")
+	topicTemplate  = regexp.MustCompile(`^[-.a-zA-Z0-9_]*\{\{aggregate_type\}\}[-.a-zA-Z0-9_]*$`)
+)
+
+func (o Outbox) validate() error {
+	fields := []struct{ key, column string }{
+		{"id", o.ID}, {"aggregate_type", o.AggregateType}, {"aggregate_id", o.AggregateID},
+		{"event_type", o.EventType}, {"event_version", o.EventVersion},
+		{"payload", o.Payload}, {"timestamp", o.Timestamp}, {"headers", o.Headers},
+	}
+	seen := make(map[string]string)
+	for _, field := range fields {
+		if field.key == "headers" && field.column == "" {
+			continue
+		}
+		if !columnName.MatchString(field.column) {
+			return fmt.Errorf("outbox.%s: expected a column name", field.key)
+		}
+		if prior, ok := seen[field.column]; ok {
+			return fmt.Errorf("outbox.%s: same column as outbox.%s", field.key, prior)
+		}
+		seen[field.column] = field.key
 	}
 	return nil
 }

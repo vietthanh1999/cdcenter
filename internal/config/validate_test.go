@@ -25,6 +25,10 @@ func TestValidateExample(t *testing.T) {
 	}
 	second := cfg.Connectors[0]
 	second.Name = "second"
+	second.Source.Table = "billing.events"
+	second.Outbox.ID = "uuid"
+	second.Outbox.Headers = ""
+	second.Sink.TopicTemplate = "billing.{{aggregate_type}}"
 	second.Source.Slot = "second_slot"
 	second.Pipeline = config.Pipeline{Workers: 1, BufferSize: 1}
 	second.Sink.Producer.BatchSize = 1
@@ -48,8 +52,19 @@ func TestValidateConnector(t *testing.T) {
 		{"source.dsn", func(c *config.Connector) { c.Source.DSN = "" }},
 		{"source.slot", func(c *config.Connector) { c.Source.Slot = " " }},
 		{"source.publication", func(c *config.Connector) { c.Source.Publication = "" }},
-		{"source.tables", func(c *config.Connector) { c.Source.Tables = nil }},
-		{"source.tables[1]", func(c *config.Connector) { c.Source.Tables[1] = " " }},
+		{"source.table", func(c *config.Connector) { c.Source.Table = "" }},
+		{"source.table", func(c *config.Connector) { c.Source.Table = "outbox" }},
+		{"source.table", func(c *config.Connector) { c.Source.Table = "public.a,public.b" }},
+		{"outbox.id", func(c *config.Connector) { c.Outbox.ID = "" }},
+		{"outbox.aggregate_id", func(c *config.Connector) { c.Outbox.AggregateID = c.Outbox.ID }},
+		{"outbox.payload", func(c *config.Connector) { c.Outbox.Payload = " " }},
+		{"outbox.headers", func(c *config.Connector) { c.Outbox.Headers = "a.b" }},
+		{"outbox.event_version", func(c *config.Connector) { c.Outbox.EventVersion = "" }},
+		{"outbox.timestamp", func(c *config.Connector) { c.Outbox.Timestamp = "" }},
+		{"outbox.event_type", func(c *config.Connector) { c.Outbox.EventType = "" }},
+		{"outbox.aggregate_type", func(c *config.Connector) { c.Outbox.AggregateType = "" }},
+		{"sink.topic_template", func(c *config.Connector) { c.Sink.TopicTemplate = "cdc.{{schema}}.{{table}}" }},
+		{"sink.partition_key", func(c *config.Connector) { c.Sink.PartitionKey = "primary_key" }},
 		{"pipeline.workers", func(c *config.Connector) { c.Pipeline.Workers = 0 }},
 		{"pipeline.buffer_size", func(c *config.Connector) { c.Pipeline.BufferSize = -1 }},
 		{"sink.type", func(c *config.Connector) { c.Sink.Type = "" }},
