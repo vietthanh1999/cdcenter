@@ -21,6 +21,7 @@ The current executable validates configuration and exits. The entry point constr
 | [internal/app](../internal/app) | Startup checks and reporting successful validation after the entire file passes |
 | [internal/observability](../internal/observability) | JSON logger construction with an injected writer |
 | [internal/config](../internal/config) | Typed YAML settings, environment expansion and local validation |
+| [internal/source/postgres](../internal/source/postgres) | Owns the SQL and logical replication connections for one connector |
 | [configs](../configs) | Example connector configuration shared with the tests |
 | [dev](../dev) | Local database initialization and the rollback check for [Compose](../compose.yaml) |
 | [examples/sql](../examples/sql) | Application SQL shared by the guide and the rollback check |
@@ -32,13 +33,22 @@ Introduce these packages as the corresponding behavior ships. Keep command parsi
 
 | Proposed package | Owns |
 | --- | --- |
-| `internal/source/postgres` | Publication and slot checks, replication messages, transaction boundaries and WAL feedback |
 | `internal/outbox` | Mapping outbox columns to the application event contract |
 | `internal/relay` | Connector lifecycle, bounded queues, per-aggregate ordering, retries and shutdown |
 | `internal/sink/kafka` | Topic selection, JSON encoding, record keys, headers and delivery reports |
 | `internal/checkpoint` | Tracking which consecutive transactions have received all required delivery acknowledgments |
 
 The relay coordinates source and sink through small interfaces defined where they are used. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. Only the checkpoint tracker decides which position is safe to send back to PostgreSQL.
+
+## PostgreSQL sessions
+
+The [PostgreSQL adapter](../internal/source/postgres/connections.go) opens two sessions from one DSN. A regular pgx connection handles SQL. A dedicated pgconn connection uses `replication=database` for the logical replication protocol. The adapter sets the mode for each session independently of any replication setting in the DSN. The [integration test](development.md#postgresql-connection-check) verifies both sessions on the same database.
+
+The caller supplies a context for startup. If the second connection fails or startup is canceled during that dial, the adapter gives the SQL session up to five seconds to close independently of cancellation. Errors identify the connection stage and may include a PostgreSQL SQLSTATE. Driver messages and DSNs are excluded.
+
+After a successful open, the caller owns the pair. Stop using both sessions before closing them. Closing attempts both sessions and can be repeated. The startup context does not manage their lifetime.
+
+The CLI still validates configuration offline. Publication and slot management, WAL consumption and feedback are planned for subsequent issues.
 
 ## Atomic write
 

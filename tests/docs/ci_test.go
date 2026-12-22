@@ -23,6 +23,16 @@ func TestDocumentedCI(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	var foundPostgres bool
+	for _, step := range workflow.Jobs["postgres"].Steps {
+		if step.Run == "make postgres-check" {
+			foundPostgres = true
+		}
+	}
+	if !foundPostgres || !strings.Contains(guide, "| `make postgres-check` |") || !strings.Contains(makefile, "\npostgres-check:") {
+		t.Error("keep the PostgreSQL job, Make target and documented command in sync")
+	}
+
 	var targets []string
 	for _, step := range workflow.Jobs["go"].Steps {
 		if file, ok := step.With["go-version-file"]; ok {
