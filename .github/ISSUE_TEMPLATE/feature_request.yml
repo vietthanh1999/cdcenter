@@ -1,0 +1,22 @@
+name: Feature request
+description: Propose an improvement to the design or implementation.
+labels: ["type:feature"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe the workload or failure scenario using synthetic data.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What should CDCenter do?
+      description: Include an example that would demonstrate success.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and trade-offs
