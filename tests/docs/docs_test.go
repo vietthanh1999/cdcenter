@@ -101,9 +101,12 @@ func TestArchitecture(t *testing.T) {
 	guide := read(t, file)
 	cmd := exec.Command("go", "list", "-f", "{{.Dir}}", "./cmd/...", "./internal/...")
 	cmd.Dir = root
-	out, err := cmd.CombinedOutput()
+	// On a cold module cache, go list writes download progress to stderr.
+	var diagnostics bytes.Buffer
+	cmd.Stderr = &diagnostics
+	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("go list: %v: %s", err, out)
+		t.Fatalf("go list: %v: %s", err, diagnostics.String())
 	}
 	base, err := filepath.Abs(root)
 	if err != nil {

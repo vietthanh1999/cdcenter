@@ -1,17 +1,21 @@
-# CDCenter
+<h1 align="center">
+  <img src="docs/brand/cdcenter.png" width="305" alt="CDCenter">
+</h1>
 
-**A transactional outbox relay for PostgreSQL and Apache Kafka, written in Go.**
+<p align="center">A transactional outbox relay for PostgreSQL and Apache Kafka, written in Go.</p>
 
-[![Go 1.24+](https://img.shields.io/badge/Go-1.24%2B-007d9c?logo=go&logoColor=white)](go.mod)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-2563eb)](LICENSE)
-[![Open issues](https://img.shields.io/github/issues/vietthanh1999/cdcenter)](https://github.com/vietthanh1999/cdcenter/issues)
+<p align="center">
+  <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.24%2B-007d9c?logo=go&amp;logoColor=white" alt="Go 1.24+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-2563eb" alt="Apache 2.0 license"></a>
+  <a href="https://github.com/vietthanh1999/cdcenter/issues"><img src="https://img.shields.io/github/issues/vietthanh1999/cdcenter" alt="Open issues"></a>
+</p>
 
 [Documentation](docs/README.md) · [Quick start](#quick-start) · [Architecture](docs/architecture.md) · [Local development](docs/development.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
 
 An order service needs to record a payment and notify other services. If it crashes after updating the order but before publishing to Kafka, the notification can be lost. With the transactional outbox pattern, the service saves the order update and an `OrderPaid` event in one PostgreSQL transaction. CDCenter is designed to deliver the committed event to Kafka.
 
 > [!IMPORTANT]
-> **Early development.** You can validate connector configuration and run the outbox example locally today. Reading PostgreSQL’s write-ahead log (WAL) and publishing to Kafka are still on the [roadmap](ROADMAP.md).
+> **Early development.** You can validate connector configuration and run the outbox example locally today. The [PostgreSQL adapter](docs/architecture.md#postgresql-sessions) opens separate SQL and logical replication sessions in integration tests. Reading PostgreSQL’s write-ahead log (WAL) and publishing to Kafka are still on the [roadmap](ROADMAP.md).
 
 ## How it works
 

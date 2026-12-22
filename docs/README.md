@@ -6,11 +6,16 @@ This directory is the source of truth for CDCenter's supported behavior and desi
 | --- | --- |
 | What can I run today? | [Development and CLI](development.md) |
 | How do I reproduce CI? | [CI steps and pinned tools](development.md#continuous-integration) |
+| How do I test SQL and replication connections? | [PostgreSQL connection check](development.md#postgresql-connection-check) |
 | What configuration is valid? | [Configuration](configuration.md) |
 | Which package owns a change? | [Project structure](architecture.md#project-structure) |
 | How will events reach Kafka? | [Proposed delivery design](architecture.md#replication-and-routing) |
 | What do the domain terms mean? | [Glossary](GLOSSARY.md) |
 | What is scheduled? | [Roadmap](../ROADMAP.md) |
+
+## Project identity
+
+The [CDCenter wordmark](brand/cdcenter.png) uses indigo lettering and an orange terminal square. Preserve its aspect ratio and transparent background on both light and dark surfaces.
 
 ## Decisions
 

@@ -19,7 +19,7 @@ On success, stderr receives one JSON record per connector with time, level, mess
 
 ## Continuous integration
 
-The [CI workflow](../.github/workflows/ci.yml) runs on branch pushes and pull requests. Reproduce it with `make check` from the repository root. CI uses Go `1.24.6` from [.go-version](../.go-version) and Staticcheck `v0.6.1` from the [Makefile](../Makefile). The first lint run downloads the pinned tool into the Go module cache. No global linter installation is required.
+The [CI workflow](../.github/workflows/ci.yml) runs on branch pushes and pull requests. Reproduce the Go job with `make check` and the separate PostgreSQL job with `make postgres-check` from the repository root. CI uses Go `1.24.6` from [.go-version](../.go-version) and Staticcheck `v0.6.1` from the [Makefile](../Makefile). The first lint run downloads the pinned tool into the Go module cache. No global linter installation is required.
 
 | CI step | Local command |
 | --- | --- |
@@ -36,12 +36,19 @@ The [documentation workflow](../.github/workflows/docs.yml) also runs `make docs
 
 | Command | Purpose |
 | --- | --- |
-| `make check` | Run all six CI steps, including the documentation tests. |
+| `make check` | Run the six Go job steps, including the documentation tests. |
 | `make fmt` | Format Go sources. |
 | `make race` | Run the Go race detector. |
 | `make docs-check` | Run documentation tests without cached results. |
+| `make postgres-check` | Start PostgreSQL and test SQL and logical replication connections with the race detector. |
 | `make dev-check` | Start the local stack and run the transaction checks. |
 | `make dev-down` | Stop the local stack while retaining volumes. |
+
+## PostgreSQL connection check
+
+Run `make postgres-check` with Docker Compose and a Go toolchain supporting the race detector. The target starts only the PostgreSQL fixture, waits for readiness and runs the integration tests on the loopback port. To avoid a port conflict, use `CDC_POSTGRES_PORT=25432 make postgres-check`.
+
+The tests use a SQL query and the replication command `IDENTIFY_SYSTEM` to check two independent sessions. They exercise repeated close, startup failure and cancellation. No replication slot is created and no Kafka broker is required. The local target leaves PostgreSQL running for reuse. Run `make dev-down` to stop the project services when finished.
 
 ## Local PostgreSQL and Kafka
 
