@@ -2,7 +2,7 @@
 
 CDCenter is a proposed change data capture (CDC) service written in Go. It streams committed row changes from PostgreSQL to Apache Kafka without polling tables, installing triggers, or changing application code.
 
-**Project status** · Early development. The Go entry point builds today. The streaming pipeline, configuration, and deployment described below are proposed.
+**Project status** · Early development. The CLI loads YAML configuration. Streaming and deployment are planned.
 
 | First release | Design choice |
 | --- | --- |
@@ -200,10 +200,10 @@ metrics:
 
 The template maps `public.orders` to `cdc.public.orders`. Once snapshot support is available, the proposed option is `snapshot: { mode: initial }` under `source`.
 
-The CLI accepts the following invocation. Loading the file and starting replication are planned.
+Set `POSTGRES_DSN` and load the [example file](../configs/example.yaml) from the repository root. The CLI reports the connector count without starting replication.
 
 ```bash
-./cdc run --config config.yaml
+./cdc run --config configs/example.yaml
 ```
 
 ## 9. Technology and proposed layout
