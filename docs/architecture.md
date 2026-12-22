@@ -6,18 +6,7 @@
 
 The application owns the business decision, event identity, payload and version. PostgreSQL commits the business write and its outbox insert atomically. CDCenter will read inserts through an insert-only publication and publish them to Kafka. Consumers own deduplication and the effects of handling each event.
 
-```mermaid
-flowchart LR
-    A[Order service] --> T
-    subgraph T[One PostgreSQL transaction]
-      B[Update orders]
-      O[Insert outbox_events]
-    end
-    O -->|Committed INSERT via pgoutput| R[CDCenter]
-    R -->|JSON keyed by aggregate ID| K[Kafka]
-    K -->|Delivery ACK| R
-    R -->|Safe LSN| S[Replication slot]
-```
+![Planned outbox delivery from PostgreSQL through CDCenter to Kafka, with acknowledgments flowing back](images/outbox-relay.svg)
 
 A direct change to a business table has no event semantics here. The relay does not infer a payment from an order status or emit row images.
 
