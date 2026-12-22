@@ -1,0 +1,17 @@
+# Project skills
+
+These optional skills are vendored from [Matt Pocock’s skills](https://github.com/mattpocock/skills/tree/6634aff3416b6cd9cc6ac825ab68349096ff35eb) at `6634aff3416b6cd9cc6ac825ab68349096ff35eb`. They retain the upstream [MIT license](LICENSE.mattpocock). They are separate from the Go build.
+
+| Skill | Use |
+| --- | --- |
+| [codebase-design](skills/codebase-design/SKILL.md) | Simplify module interfaces and choose where behavior belongs. |
+| [improve-codebase-architecture](skills/improve-codebase-architecture/SKILL.md) | Evaluate existing modules and propose targeted changes. |
+| [domain-modeling](skills/domain-modeling/SKILL.md) | Refine vocabulary and architecture decisions. |
+| [grill-with-docs](skills/grill-with-docs/SKILL.md) | Explore a design with the maintainer and record decisions. |
+| [grilling](skills/grilling/SKILL.md) | Support the design interview used by the previous skills. |
+| [tdd](skills/tdd/SKILL.md) | Implement tested behavior in small increments. |
+| [diagnosing-bugs](skills/diagnosing-bugs/SKILL.md) | Reproduce and isolate failures. |
+| [code-review](skills/code-review/SKILL.md) | Compare changes to the issue and repository standards. |
+| [perfect-docs](skills/perfect-docs/SKILL.md) | Audit documentation structure and examples. Upstream marks this skill as experimental. |
+
+Use [CDCenter documentation](../docs/README.md) for project behavior, [docs/GLOSSARY.md](../docs/GLOSSARY.md) for terms and [docs/adr](../docs/adr) for decisions. The issue tracker is GitHub. For an upgrade, review the upstream diff and license, replace only these directories, then update the pinned commit here. The upstream paths are `skills/engineering/<name>`, except for `skills/productivity/grilling` and `skills/in-progress/perfect-docs`.

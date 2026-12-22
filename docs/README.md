@@ -1,0 +1,27 @@
+# CDCenter documentation
+
+This directory is the source of truth for CDCenter's supported behavior and design. Read the version on the branch you are building. The root README is an introduction. The roadmap describes future work.
+
+| Question | Authoritative reference |
+| --- | --- |
+| What can I run today? | [Development and CLI](development.md) |
+| What configuration is valid? | [Configuration](configuration.md) |
+| Which package owns a change? | [Project structure](architecture.md#project-structure) |
+| How will events reach Kafka? | [Proposed delivery design](architecture.md#replication-and-routing) |
+| What do the domain terms mean? | [Glossary](GLOSSARY.md) |
+| What is scheduled? | [Roadmap](../ROADMAP.md) |
+
+## Decisions
+
+- [0001 · Limit capture to the transactional outbox](adr/0001-outbox.md)
+- [0002 · Capture inserts with logical replication](adr/0002-logical-replication.md)
+- [0003 · Deliver at least once](adr/0003-delivery.md)
+- [0004 · Encode versioned JSON](adr/0004-encoding.md)
+- [0005 · Order by aggregate](adr/0005-ordering.md)
+- [0006 · Keep infrastructure dependencies at package boundaries](adr/0006-packages.md)
+
+## Keeping the contract current
+
+Update the relevant guide and its test in the same pull request as the behavior change. A difference between the documented contract and observed behavior is a defect to resolve before release. Mark proposed behavior explicitly. Link to runnable fixtures instead of maintaining a second copy. When a decision changes, record the replacement and mark the previous decision as superseded.
+
+Run `make docs-check` to verify local Markdown links, package coverage, YAML field coverage, the example connector, CLI output and JSON syntax. These checks cannot determine whether prose matches business intent. Review the affected scenarios and run `make dev-check` for changes to the local stack.

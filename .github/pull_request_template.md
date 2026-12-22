@@ -11,3 +11,8 @@
 ## Risks or follow-up work
 
 <!-- Note any impact on event compatibility, ordering, checkpoint safety, or recovery. -->
+
+## Documentation
+
+- [ ] Updated the affected guide and example in this PR, or explained why the documented behavior is unchanged.
+- [ ] Ran `make docs-check` and reviewed the affected behavior against the guide.

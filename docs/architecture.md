@@ -23,15 +23,19 @@ A direct change to a business table has no event semantics here. The relay does 
 
 ## Project structure
 
-The current executable validates configuration and exits. The dependency direction is `cmd/cdc → internal/cli → internal/config`. Tests live beside the code they exercise.
+The current executable validates configuration and exits. The entry point constructs the logger and calls `internal/cli → internal/app → internal/config`. See [ADR 0006](adr/0006-packages.md) for the dependency rules.
 
 | Path | Current responsibility |
 | --- | --- |
 | [cmd/cdc](../cmd/cdc) | Process entry point, standard streams and exit status |
-| [internal/cli](../internal/cli) | Cobra commands, configuration checks and structured validation logs |
+| [internal/cli](../internal/cli) | Cobra commands, flags and terminal output |
+| [internal/app](../internal/app) | Startup checks and reporting successful validation after the entire file passes |
+| [internal/observability](../internal/observability) | JSON logger construction with an injected writer |
 | [internal/config](../internal/config) | Typed YAML settings, environment expansion and local validation |
 | [configs](../configs) | Example connector configuration shared with the tests |
-| [dev](../dev) | Local SQL fixtures and the rollback check for [Compose](../compose.yaml) |
+| [dev](../dev) | Local database initialization and the rollback check for [Compose](../compose.yaml) |
+| [examples/sql](../examples/sql) | Application SQL shared by the guide and the rollback check |
+| [tests/docs](../tests/docs) | Cross-package checks for published documentation |
 
 ### Planned relay packages
 
@@ -39,78 +43,23 @@ Introduce these packages as the corresponding behavior ships. Keep command parsi
 
 | Proposed package | Owns |
 | --- | --- |
-| `internal/postgres` | Publication and slot checks, replication messages, transaction boundaries and WAL feedback |
+| `internal/source/postgres` | Publication and slot checks, replication messages, transaction boundaries and WAL feedback |
 | `internal/outbox` | Mapping outbox columns to the application event contract |
 | `internal/relay` | Connector lifecycle, bounded queues, per-aggregate ordering, retries and shutdown |
-| `internal/kafka` | Topic selection, JSON encoding, record keys, headers and delivery reports |
+| `internal/sink/kafka` | Topic selection, JSON encoding, record keys, headers and delivery reports |
 | `internal/checkpoint` | Tracking which consecutive transactions have received all required delivery acknowledgments |
 
 The relay coordinates source and sink through small interfaces defined where they are used. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. Only the checkpoint tracker decides which position is safe to send back to PostgreSQL.
 
 ## Atomic write
 
-The following example uses an existing `public.orders` table with `id` and `status` columns. The application owns the outbox schema. This illustrative setup is separate from the CLI.
-
-```sql
-CREATE TABLE public.outbox_events (
-    id uuid PRIMARY KEY,
-    aggregate_type text NOT NULL,
-    aggregate_id text NOT NULL,
-    event_type text NOT NULL,
-    event_version integer NOT NULL CHECK (event_version > 0),
-    payload jsonb NOT NULL,
-    headers jsonb,
-    created_at timestamptz NOT NULL DEFAULT now()
-);
-
-CREATE PUBLICATION order_outbox_pub
-    FOR TABLE public.outbox_events
-    WITH (publish = 'insert');
-```
-
-Treat rows as immutable until they are eligible for cleanup. Use a new application-generated UUID for each event. The fixed values below make the example reproducible.
-
-```sql
-BEGIN;
-WITH paid AS (
-    UPDATE public.orders
-       SET status = 'PAID'
-     WHERE id = 1001 AND status = 'PENDING'
-    RETURNING id
-)
-INSERT INTO public.outbox_events
-    (id, aggregate_type, aggregate_id, event_type, event_version,
-     payload, headers, created_at)
-SELECT 'b4a87327-647f-4a74-bfc1-8cb24f90fb24'::uuid,
-       'order', id::text, 'OrderPaid', 1,
-       jsonb_build_object('order_id', id),
-       '{"correlation_id":"checkout-42"}'::jsonb,
-       '2026-12-22T16:26:00Z'::timestamptz
-  FROM paid;
-COMMIT;
-```
+The [local schema](../dev/postgres/init.sql) creates the orders table, outbox and insert-only publication. The application owns both tables. The [payment statement](../examples/sql/pay-order.sql) updates only a pending order, then inserts one event using the updated row. Each new event gets a UUID and creation timestamp. Treat the row as immutable until cleanup.
 
 If the order was already paid, the update returns no row and the insert creates no event. If the transaction fails, neither write commits. A successful commit makes the event durable in PostgreSQL. Kafka delivery happens asynchronously.
 
 ## Configuration rules
 
-Run the [example configuration](../configs/example.yaml) using the [build instructions](../README.md#try-the-configuration-checker). The file is the canonical YAML fixture used by the tests.
-
-| Field | Rule |
-| --- | --- |
-| `connectors` | At least one entry. Names must be unique after trimming whitespace. Names are case-sensitive. |
-| `source` | Use `postgres`, a nonblank DSN, replication slot, publication and one schema-qualified `table` per connector. |
-| `outbox` | Map each logical field to a distinct column. Omit `headers` if the table has no header column. |
-| `pipeline` | Positive worker count and buffer size. |
-| `sink` | Use `kafka` with one or more nonblank brokers. Set `partition_key` to `aggregate_id`. |
-| `sink.topic_template` | Include exactly one `{{aggregate_type}}` token. Literal prefixes and suffixes may contain ASCII letters, numbers, dots, underscores and hyphens. |
-| `sink.producer` | Positive batch size in bytes, nonnegative linger duration and `acks: all`. Zero linger adds no intentional delay. |
-| `delivery.guarantee` | Only `at_least_once` is supported by the design. |
-| `metrics.port` | From 1 to 65535 inclusive when metrics are enabled. |
-
-Schema, table and column names use simple identifiers beginning with an ASCII letter or underscore followed by letters, digits or underscores. The CLI resolves `${NAME}` in YAML values before validation. Leave numeric and boolean references unquoted. Unset variables stop loading.
-
-**Migration from the earlier draft.** Replace `source.tables` with a single `source.table`, add the `outbox` mappings, and replace table-based topic and primary-key routing. There is no direct CDC mode. Validation is local. Actual column compatibility, permissions and publication membership must be checked when the source connects.
+See the [configuration reference](configuration.md) for supported fields and migration from the former table list.
 
 ## Kafka contract
 

@@ -1,0 +1,38 @@
+# Connector configuration
+
+The CLI accepts one YAML mapping. Start with the [tested example](../configs/example.yaml) and [run the checker](development.md#validate-a-connector). Paths below are relative to each entry in `connectors`, except for the root fields `connectors` and `metrics.*`. Each required outbox mapping must name a distinct column. Configuring delivery options does not start a producer.
+
+| Field | Current rule or purpose |
+| --- | --- |
+| `connectors` | Nonempty list of connector definitions. |
+| `name` | Nonblank and unique after trimming whitespace. Names are case-sensitive and appear in logs. |
+| `source.type` | Use `postgres`. |
+| `source.dsn` | Nonblank connection string. Supply it via `${POSTGRES_DSN}`. |
+| `source.slot` | Nonblank logical slot name. |
+| `source.publication` | Nonblank publication name. |
+| `source.table` | One schema-qualified outbox table, for example `public.outbox_events`. |
+| `outbox.id` | Application event ID column. |
+| `outbox.aggregate_type` | Aggregate type column used for topic routing. |
+| `outbox.aggregate_id` | Aggregate ID column used as the record key. |
+| `outbox.event_type` | Business event name column. |
+| `outbox.event_version` | Event version column. |
+| `outbox.payload` | JSON payload column. |
+| `outbox.timestamp` | Event creation time column. |
+| `outbox.headers` | Optional column of Kafka headers. Omit when unused. |
+| `pipeline.workers` | Positive worker count. |
+| `pipeline.buffer_size` | Positive queue capacity in events. |
+| `sink.type` | Use `kafka`. |
+| `sink.brokers` | Nonempty list of nonblank broker addresses. |
+| `sink.topic_template` | Exactly one `{{aggregate_type}}` token. Prefix and suffix may use ASCII letters, digits, dots, underscores and hyphens. |
+| `sink.partition_key` | Use `aggregate_id`. |
+| `sink.producer.batch_size` | Positive batch size in bytes. |
+| `sink.producer.linger` | Nonnegative Go duration such as `10ms`. Omit or use zero for no delay. |
+| `sink.producer.compression` | Compression setting, for example `zstd`. Codec support is not checked yet. |
+| `sink.producer.acks` | Use `all`. |
+| `delivery.guarantee` | Use `at_least_once`. |
+| `metrics.enabled` | Boolean. Defaults to false. |
+| `metrics.port` | Port 1–65535 when enabled. |
+
+Schema, table and column names use simple identifiers beginning with an ASCII letter or underscore followed by letters, digits or underscores. The CLI resolves `${NAME}` in YAML values before validation. Leave numeric and boolean references unquoted. Unset variables stop loading.
+
+**Migration from the earlier draft.** Replace `source.tables` with a single `source.table`, add the `outbox` mappings, and replace table-based topic and primary-key routing. There is no direct CDC mode. Validation is local. Actual column compatibility, permissions and publication membership must be checked when the source connects.

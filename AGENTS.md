@@ -1,0 +1,8 @@
+# Working on CDCenter
+
+Read [the documentation index](docs/README.md) and the affected guide before editing. The documented contract for this branch is authoritative. If the code, tests and guide disagree, identify the mismatch and reconcile it in the same change. Keep proposed behavior distinct from supported behavior.
+
+- Use [GitHub issues](https://github.com/vietthanh1999/cdcenter/issues) for acceptance criteria and [the roadmap](ROADMAP.md) for planned scope.
+- Read [the glossary](docs/GLOSSARY.md) and [architecture decisions](docs/adr) for domain language and design constraints.
+- Follow [the contribution guide](CONTRIBUTING.md). Run `make check` and the relevant integration checks. Describe any checks that could not run.
+- [Repository skills](.agents/README.md) are optional references. CDCenter conventions and the user's instructions take precedence over upstream defaults.

@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/vietthanh1999/cdcenter/internal/cli"
+	"github.com/vietthanh1999/cdcenter/internal/observability"
 )
 
 func main() {
@@ -14,7 +15,7 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
-	cmd := cli.NewRootCommand()
+	cmd := cli.NewRootCommand(observability.NewLogger(stderr))
 	cmd.SetArgs(args)
 	cmd.SetOut(stdout)
 	cmd.SetErr(stderr)

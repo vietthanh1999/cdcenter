@@ -6,7 +6,7 @@
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-2563eb)](LICENSE)
 [![Open issues](https://img.shields.io/github/issues/vietthanh1999/cdcenter)](https://github.com/vietthanh1999/cdcenter/issues)
 
-[Quick start](#quick-start) · [Architecture](docs/architecture.md) · [Local development](docs/development.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
+[Documentation](docs/README.md) · [Quick start](#quick-start) · [Architecture](docs/architecture.md) · [Local development](docs/development.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
 
 An order service needs to record a payment and notify other services. If it crashes after updating the order but before publishing to Kafka, the notification can be lost. With the transactional outbox pattern, the service saves the order update and an `OrderPaid` event in one PostgreSQL transaction. CDCenter is designed to deliver the committed event to Kafka.
 
@@ -32,49 +32,23 @@ Through v1.0.0, the project focuses on application-authored outbox events. Updat
 
 ## Quick start
 
-The two checks below run independently. Run them from the repository root. To try an unmerged pull request, check out its branch first.
+Run from a checkout of this branch with Go 1.24+, Make and Docker Compose. Each check can run independently.
 
 ```sh
-git clone https://github.com/vietthanh1999/cdcenter.git
-cd cdcenter
+make check
+make dev-check
+make dev-down
 ```
 
-### Try the configuration checker
+The first command tests and builds the CLI. The second checks Kafka connectivity, payment, retry and rollback using the local outbox. The last command stops the services and retains their volumes.
 
-With **Go 1.24 or later**, build the CLI and validate the [sample connector](configs/example.yaml). This check runs offline once Go dependencies are available.
-
-```sh
-go build ./cmd/cdc
-POSTGRES_DSN='postgres://localhost/commerce' ./cdc run --config configs/example.yaml
-```
-
-The CLI prints this summary to stdout.
-
-```text
-Configuration validated. Connectors: 1. Streaming is not available yet.
-```
-
-Successful validation also writes one JSON log per connector to stderr. Connector names appear in logs, so use non-sensitive names. Keep credentials in environment variables. The CLI resolves `${NAME}` references and identifies invalid settings by their YAML paths.
-
-### Test an outbox transaction
-
-With **Docker Compose** supporting `--wait` and a POSIX shell, start PostgreSQL and a single Kafka broker.
-
-```sh
-docker compose up -d --wait
-./dev/check-outbox.sh
-docker compose down
-```
-
-The script checks Kafka connectivity, applies the [payment statement](dev/pay-order.sql) twice, and verifies that exactly one event exists. It then rolls back and confirms the order is still pending and the event is gone.
-
-To commit the payment and inspect the stored event, follow the [local development guide](docs/development.md#commit-a-payment).
+[Run the CLI without Docker](docs/development.md#validate-a-connector) · [Inspect a committed payment](docs/development.md#commit-a-payment)
 
 ## Documentation
 
 | Guide | What it covers |
 | --- | --- |
-| [Configuration](docs/architecture.md#configuration-rules) | Table selection, column mappings, Kafka keys and validation rules |
+| [Configuration](docs/configuration.md) | Table selection, column mappings, Kafka keys and validation rules |
 | [Architecture](docs/architecture.md) | Event contract, checkpoints, backpressure and recovery |
 | [Project structure](docs/architecture.md#project-structure) | Current Go packages and planned relay boundaries |
 | [Local development](docs/development.md) | Service endpoints, test data and resetting the environment |
@@ -82,7 +56,7 @@ To commit the payment and inspect the stored event, follow the [local developmen
 
 ## Contributing
 
-Run `go test ./...` to check your changes. See the [contribution guide](CONTRIBUTING.md) and [open issues](https://github.com/vietthanh1999/cdcenter/issues) for ways to help.
+Run `make check` to check your changes. See the [contribution guide](CONTRIBUTING.md) and [open issues](https://github.com/vietthanh1999/cdcenter/issues) for ways to help.
 
 ## License
 
