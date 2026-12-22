@@ -15,7 +15,7 @@ This directory is the source of truth for CDCenter's supported behavior and desi
 
 ## Project identity
 
-The [CDCenter logo](brand/cdcenter.png) pairs an open blue C with a teal arrow representing an outbound event. Use the transparent square image at its original aspect ratio.
+The [CDCenter wordmark](brand/cdcenter.png) uses indigo lettering and an orange terminal square. Preserve its aspect ratio and transparent background on both light and dark surfaces.
 
 ## Decisions
 

@@ -1,8 +1,6 @@
-<p align="center">
-  <img src="docs/brand/cdcenter.png" width="104" height="104" alt="CDCenter logo">
-</p>
-
-<h1 align="center">CDCenter</h1>
+<h1 align="center">
+  <img src="docs/brand/cdcenter.png" width="305" alt="CDCenter">
+</h1>
 
 <p align="center">A transactional outbox relay for PostgreSQL and Apache Kafka, written in Go.</p>
 
