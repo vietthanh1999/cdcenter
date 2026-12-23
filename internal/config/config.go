@@ -44,7 +44,22 @@ type Pipeline struct {
 }
 
 type Serialization struct {
-	Format string `yaml:"format"`
+	Format         string          `yaml:"format"`
+	SchemaRegistry SchemaRegistry  `yaml:"schema_registry"`
+	Mappings       []SchemaMapping `yaml:"mappings"`
+}
+
+type SchemaRegistry struct {
+	URL          string `yaml:"url"`
+	AutoRegister bool   `yaml:"auto_register"`
+}
+
+type SchemaMapping struct {
+	Topic        string `yaml:"topic"`
+	EventType    string `yaml:"event_type"`
+	EventVersion int64  `yaml:"event_version"`
+	Subject      string `yaml:"subject"`
+	Revision     int    `yaml:"revision"`
 }
 
 type Sink struct {

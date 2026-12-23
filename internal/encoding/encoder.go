@@ -4,24 +4,23 @@ package encoding
 import (
 	"context"
 	"encoding/json"
-	"errors"
 
+	"github.com/vietthanh1999/cdconnector/internal/config"
 	"github.com/vietthanh1999/cdconnector/internal/outbox"
 )
-
-const DefaultFormat = "json"
 
 // Encoder produces only the value. Topic is available for topic-specific schemas.
 type Encoder func(ctx context.Context, topic string, event outbox.Event) ([]byte, error)
 
 // ResolveEncoder selects a connector's encoder without opening network connections.
-func ResolveEncoder(format string) (Encoder, error) {
-	switch format {
-	case "", DefaultFormat:
-		return encodeJSONValue, nil
-	default:
-		return nil, errors.New("serialization.format: expected json")
+func ResolveEncoder(settings config.Serialization) (Encoder, error) {
+	if err := settings.ValidateFormat(); err != nil {
+		return nil, err
 	}
+	if settings.Format == "avro" {
+		return buildAvroEncoder(settings)
+	}
+	return encodeJSONValue, nil
 }
 
 func encodeJSONValue(ctx context.Context, _ string, event outbox.Event) ([]byte, error) {

@@ -79,6 +79,8 @@ func TestConfigReference(t *testing.T) {
 				fields[name] = true
 				if f.Type == reflect.TypeOf([]config.Connector{}) {
 					collectFields(f.Type.Elem(), "")
+				} else if f.Type.Kind() == reflect.Slice && f.Type.Elem().Kind() == reflect.Struct {
+					collectFields(f.Type.Elem(), name+".")
 				}
 			}
 		}
@@ -111,7 +113,7 @@ func TestArchitecture(t *testing.T) {
 	if err := event.ValidateEvent(); err != nil {
 		t.Fatalf("invalid Kafka event: %v", err)
 	}
-	encodeValue, err := encoding.ResolveEncoder("")
+	encodeValue, err := encoding.ResolveEncoder(config.Serialization{})
 	if err != nil {
 		t.Fatal(err)
 	}

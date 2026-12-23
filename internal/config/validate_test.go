@@ -132,11 +132,47 @@ func TestConnectorFormat(t *testing.T) {
 	second := cfg.Connectors[0]
 	second.Name = "other"
 	cfg.Connectors = append(cfg.Connectors, second)
-	for _, format := range []string{"avro", "unknown-secret", "JSON", " "} {
+	for _, format := range []string{"unknown-secret", "JSON", " "} {
 		cfg.Connectors[1].Serialization.Format = format
 		err := cfg.ValidateConfig()
 		if err == nil || !strings.Contains(err.Error(), "connectors[1].serialization.format") || strings.Contains(err.Error(), "unknown-secret") {
 			t.Fatalf("unexpected validation error: %v", err)
 		}
+	}
+}
+
+func TestAvroConfig(t *testing.T) {
+	cfg := loadExampleConfig(t)
+	other := cfg.Connectors[0]
+	other.Name = "avro"
+	other.Sink.TopicTemplate = "commerce.{{aggregate_type}}.events.v2"
+	mapping := config.SchemaMapping{Topic: "commerce.order.events.v2", EventType: "OrderPaid", EventVersion: 1, Subject: "payments", Revision: 1}
+	other.Serialization = config.Serialization{Format: "avro", SchemaRegistry: config.SchemaRegistry{URL: "http://127.0.0.1:1"}, Mappings: []config.SchemaMapping{mapping}}
+	cfg.Connectors = append(cfg.Connectors, other)
+	if err := cfg.ValidateConfig(); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []func(*config.Serialization){
+		func(s *config.Serialization) { s.SchemaRegistry.URL = "bad" },
+		func(s *config.Serialization) { s.SchemaRegistry.AutoRegister = true },
+		func(s *config.Serialization) { s.Mappings = nil },
+		func(s *config.Serialization) { s.Mappings = append(s.Mappings, mapping) },
+		func(s *config.Serialization) { s.Mappings[0].Revision = 0 },
+		func(s *config.Serialization) { s.Mappings[0].EventVersion = 0 },
+		func(s *config.Serialization) { s.Mappings[0].Subject = "" },
+		func(s *config.Serialization) { s.Mappings[0].Topic = "other" },
+	} {
+		settings := other.Serialization
+		settings.Mappings = []config.SchemaMapping{mapping}
+		change(&settings)
+		cfg.Connectors[1].Serialization = settings
+		if err := cfg.ValidateConfig(); err == nil {
+			t.Fatal("accepted invalid writer settings")
+		}
+	}
+	cfg.Connectors[1] = other
+	cfg.Connectors[0].Sink.TopicTemplate = "commerce.{{aggregate_type}}"
+	if err := cfg.ValidateConfig(); err == nil || !strings.Contains(err.Error(), "conflicts") {
+		t.Fatalf("expected mixed format error, got %v", err)
 	}
 }
