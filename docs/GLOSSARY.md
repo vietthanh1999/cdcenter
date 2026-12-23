@@ -18,6 +18,10 @@
 
 **Transaction batch** — All mapped outbox rows from one committed PostgreSQL transaction, in source order. The batch carries the transaction ID, commit time and end LSN.
 
+**Sink** — An adapter that accepts committed events for delivery and reports an outcome for each accepted event.
+
+**Delivery result** — The final success or failure of one accepted event. Its connector, transaction ID, end LSN and row index identify the source record independently of the application event ID.
+
 **Checkpoint** — The latest consecutive transaction boundary the relay can safely acknowledge to PostgreSQL.
 
 **Replay** — Redelivery of a previously recorded event with its original identity.

@@ -93,6 +93,7 @@ func TestCommittedOutboxCapture(t *testing.T) {
 		receipt.ID != receiptID || receipt.EventType != "ReceiptIssued" || last.Events[0].ID != markerID {
 		t.Fatalf("unexpected event identity or order: %+v", batches)
 	}
+	checkSinkDelivery(t, connector.Name, first)
 	var confirmed string
 	if err := writer.QueryRow(ctx, "SELECT confirmed_flush_lsn::text FROM pg_replication_slots WHERE slot_name=$1", source.Slot).Scan(&confirmed); err != nil {
 		t.Fatal(err)
