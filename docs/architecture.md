@@ -1,6 +1,6 @@
 # CDCenter architecture
 
-**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract). The [Kafka producer](#kafka-producer) accepts prepared records. Automatic routing, encoding and delivery-based checkpoints remain on the [roadmap](../ROADMAP.md).
+**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract). The [Kafka producer](#kafka-producer) routes events by aggregate type. Automatic key selection, encoding and delivery-based checkpoints remain on the [roadmap](../ROADMAP.md).
 
 ## Responsibilities
 
@@ -24,7 +24,8 @@ The current executable validates configuration and exits. The entry point constr
 | [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput, maps columns and buffers rows until commit |
 | [internal/outbox](../internal/outbox) | Defines the application event, validates the envelope and parses optional headers |
 | [internal/relay](../internal/relay) | Defines the sink interface, submits committed batches and correlates delivery results |
-| [internal/sink/kafka](../internal/sink/kafka) | Sends prepared records with franz-go and reports delivery outcomes |
+| [internal/routing](../internal/routing) | Parses topic templates and resolves Kafka topic names from logical aggregate types |
+| [internal/sink/kafka](../internal/sink/kafka) | Routes events, sends records with franz-go and reports delivery outcomes |
 | [configs](../configs) | Example connector configuration shared with the tests |
 | [dev](../dev) | Local database initialization and the rollback check for [Compose](../compose.yaml) |
 | [examples/sql](../examples/sql) | Application SQL shared by the guide and the rollback check |
@@ -178,17 +179,19 @@ The [sink tests](../internal/relay/sink_test.go) exercise this contract without 
 
 ## Kafka producer
 
-[OpenProducer](../internal/sink/kafka/producer.go) validates transport settings and pings the configured brokers with a five-second deadline or the caller’s earlier deadline. Startup failure closes the client. The CLI still runs offline.
+[OpenProducer](../internal/sink/kafka/producer.go) checks the [topic template](configuration.md#topic-naming) and transport settings, then pings the configured brokers with a five-second deadline or the caller’s earlier deadline. Startup failure closes the client. The CLI still runs offline.
 
-The caller supplies a record builder that maps an event to a topic, key and value. A builder error or blank topic rejects the event immediately. Once handed to franz-go, a record completes through the callback, including when the client queue is full. Keep callbacks short and avoid calling flush or close from a callback.
+For each event, `PublishEvent` resolves the topic from `AggregateType` before building the record. The [router](../internal/routing/topic.go) has no access to PostgreSQL schema or table names. Invalid routes return an error without invoking the builder, contacting Kafka for that record or calling the completion callback.
+
+The caller’s record builder receives the resolved topic and event and supplies the key and value. It cannot override the destination. A builder error rejects the event immediately. Once handed to franz-go, a record completes through the callback, including when the client queue is full. Keep callbacks short and avoid calling flush or close from a callback.
 
 The producer uses `acks=all` and franz-go’s default idempotent writes. The broker request timeout is 10 seconds. The 30-second delivery timeout is approximate because retries can back off and an in-flight request with an unknown outcome may need to finish to preserve sequence numbers. Use a context deadline to limit the wait for a flush. Close releases the client even when flushing fails and returns the flush error.
 
-Producer idempotence covers retries within a session. A replay after restart can still duplicate an event. Routing, key selection, serialization and checkpoint feedback remain planned.
+Producer idempotence covers retries within a session. A replay after restart can still duplicate an event. Automatic key selection, serialization and checkpoint feedback remain planned.
 
 ## Kafka contract
 
-The planned Kafka contract uses logical fields independently of physical column order. With the sample configuration, the [topic template](configuration.md#topic-naming) resolves to `commerce.order.events.v1`, the record key is the string `1001`, and the Kafka header `correlation_id` carries `checkout-42`.
+The producer uses logical fields independently of physical column order. With the sample configuration, the [topic template](configuration.md#topic-naming) resolves to `commerce.order.events.v1` for `order`. The planned mapping below will supply the key `1001` and the Kafka header `correlation_id=checkout-42`.
 
 | Logical mapping | Example column | Destination |
 | --- | --- | --- |

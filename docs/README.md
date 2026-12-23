@@ -18,7 +18,7 @@ This directory is the source of truth for CDCenter's supported behavior and desi
 | What configuration is valid? | [Configuration](configuration.md) |
 | Which package owns a change? | [Project structure](architecture.md#project-structure) |
 | How are deliveries associated with source records? | [Sink contract](architecture.md#sink-contract) |
-| How do I publish and verify a prepared record? | [Kafka producer](architecture.md#kafka-producer) · [Integration check](development.md#kafka-producer-check) |
+| How does the producer select a topic and deliver a record? | [Topic naming](configuration.md#topic-naming) · [Kafka producer](architecture.md#kafka-producer) · [Integration check](development.md#kafka-producer-check) |
 | How will events reach Kafka? | [Proposed delivery design](architecture.md#replication-and-routing) |
 | What do the domain terms mean? | [Glossary](GLOSSARY.md) |
 | What is scheduled? | [Roadmap](../ROADMAP.md) |

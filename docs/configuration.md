@@ -71,10 +71,12 @@ The reader validates the envelope and JSON syntax. Applications own the meaning 
 
 The project examples use `<domain>.<aggregate>.events.v<major>`. This is a convention for shared streams. Existing connectors may keep their own valid templates.
 
-The [example connector](../configs/example.yaml) sets `sink.topic_template` to `commerce.{{aggregate_type}}.events.v1`. For an `order` aggregate, the planned router will produce `commerce.order.events.v1`. Both `OrderPaid` and `OrderShipped` belong on that topic. The order ID is the record key.
+The [example connector](../configs/example.yaml) sets `sink.topic_template` to `commerce.{{aggregate_type}}.events.v1`. For an `order` aggregate, the producer selects `commerce.order.events.v1`. Both `OrderPaid` and `OrderShipped` belong on that topic. Using the order ID as the record key is planned in [issue #20](https://github.com/vietthanh1999/cdcenter/issues/20).
 
 - Use lowercase names with dots between segments and hyphens within multiword segments. Choose stable business names independent of database tables, deployments and service instances.
 - Keep the topic major version stable across compatible event changes. The application owns `event_version` for each event type. Registry revisions identify schema changes independently.
 - For a breaking stream change, including a JSON-to-Avro migration, provision a separate topic such as `commerce.order.events.v2`. Coordinate consumer cutover and retain the previous route for rollback.
 
-The CLI checks template syntax. Rendering and validation of the final topic name are [planned in issue #19](https://github.com/vietthanh1999/cdcenter/issues/19).
+The CLI and producer reject missing, repeated or unsupported placeholders, including `{{schema}}` and `{{table}}`. The prefix and suffix together can occupy at most 248 characters.
+
+At publish time the producer substitutes the nonempty aggregate type verbatim. The final name must contain 1–249 ASCII letters, digits, dots, underscores or hyphens and cannot be `.` or `..`. For example, `Order_Item` keeps its case and underscore. An aggregate type such as `order/item` fails before publication. See the [Kafka topic validation rules](https://github.com/apache/kafka/blob/trunk/clients/src/main/java/org/apache/kafka/common/internals/Topic.java).

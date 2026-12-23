@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,13 +15,13 @@ import (
 )
 
 func buildConfig(addr string) config.Sink {
-	return config.Sink{Brokers: []string{addr}, Producer: config.Producer{
+	return config.Sink{TopicTemplate: "test.{{aggregate_type}}.events.v1", Brokers: []string{addr}, Producer: config.Producer{
 		BatchSize: 131072, Linger: 10 * time.Millisecond, Compression: "zstd", Acks: "all",
 	}}
 }
 
-func buildRecord(event outbox.Event) (Record, error) {
-	return Record{Topic: "test.order.events.v1", Key: []byte(event.ID), Value: event.Payload}, nil
+func buildRecord(_ string, event outbox.Event) (Record, error) {
+	return Record{Key: []byte(event.ID), Value: event.Payload}, nil
 }
 
 func TestProducerFailure(t *testing.T) {
@@ -48,7 +49,7 @@ func TestProducerFailure(t *testing.T) {
 	p := &Producer{client: client, buildRecord: buildRecord}
 	defer p.CloseSink(ctx)
 	results := make(chan error, 2)
-	if err := p.PublishEvent(ctx, outbox.Event{}, func(err error) { results <- err }); err != nil {
+	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "order"}, func(err error) { results <- err }); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -67,7 +68,7 @@ func TestProducerFailure(t *testing.T) {
 	if len(results) != 0 {
 		t.Fatal("duplicate completion")
 	}
-	if err := p.PublishEvent(ctx, outbox.Event{}, func(error) { t.Error("unexpected callback") }); !errors.Is(err, kgo.ErrClientClosed) {
+	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "order"}, func(error) { t.Error("unexpected callback") }); !errors.Is(err, kgo.ErrClientClosed) {
 		t.Fatal(err)
 	}
 }
@@ -84,19 +85,22 @@ func TestProducerRejections(t *testing.T) {
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	completeEvent := func(error) { t.Error("rejected event completed") }
-	if err := p.PublishEvent(cancelled, outbox.Event{}, completeEvent); !errors.Is(err, context.Canceled) {
+	if err := p.PublishEvent(cancelled, outbox.Event{AggregateType: "order"}, completeEvent); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if err := p.PublishEvent(ctx, outbox.Event{}, nil); err == nil {
+	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "order"}, nil); err == nil {
 		t.Fatal("missing callback accepted")
 	}
-	p.buildRecord = func(outbox.Event) (Record, error) { return Record{}, nil }
-	if err := p.PublishEvent(ctx, outbox.Event{}, completeEvent); err == nil {
-		t.Fatal("missing topic accepted")
+	p.buildRecord = func(string, outbox.Event) (Record, error) {
+		t.Fatal("built an invalid route")
+		return Record{}, nil
+	}
+	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "bad/name"}, completeEvent); err == nil {
+		t.Fatal("invalid topic accepted")
 	}
 	failure := errors.New("encoding failed")
-	p.buildRecord = func(outbox.Event) (Record, error) { return Record{}, failure }
-	if err := p.PublishEvent(ctx, outbox.Event{}, completeEvent); !errors.Is(err, failure) {
+	p.buildRecord = func(string, outbox.Event) (Record, error) { return Record{}, failure }
+	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "order"}, completeEvent); !errors.Is(err, failure) {
 		t.Fatal(err)
 	}
 }
@@ -108,7 +112,7 @@ func TestProducerCloseFailure(t *testing.T) {
 	}
 	p := &Producer{client: client, buildRecord: buildRecord}
 	result := make(chan error, 1)
-	if err := p.PublishEvent(t.Context(), outbox.Event{}, func(err error) { result <- err }); err != nil {
+	if err := p.PublishEvent(t.Context(), outbox.Event{AggregateType: "order"}, func(err error) { result <- err }); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -145,5 +149,14 @@ func TestProducerConfig(t *testing.T) {
 		if got := client.OptValue(option); got != want {
 			t.Errorf("%s = %v, want %v", option, got, want)
 		}
+	}
+}
+
+func TestProducerTopicTemplate(t *testing.T) {
+	cfg := buildConfig("127.0.0.1:1")
+	cfg.TopicTemplate = "{{schema}}.{{table}}"
+	producer, err := OpenProducer(t.Context(), cfg, buildRecord)
+	if producer != nil || err == nil || !strings.Contains(err.Error(), "sink.topic_template") {
+		t.Fatalf("expected a template error before broker startup, got %v", err)
 	}
 }

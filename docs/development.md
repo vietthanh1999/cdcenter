@@ -88,11 +88,11 @@ The [slot tests](../internal/source/postgres/slot_integration_test.go) create un
 
 ## Kafka producer check
 
-Run `make kafka-check` with Docker Compose. The [integration test](../internal/sink/kafka/producer_integration_test.go) creates a temporary single-partition topic, sends a prepared record and drains the producer on close. It verifies one successful callback and reads the supplied key and value through an independent consumer. The test deletes its topic. Run `make dev-down` to stop the services.
+Run `make kafka-check` with Docker Compose. The [integration test](../internal/sink/kafka/producer_integration_test.go) creates a temporary single-partition topic, routes an `order` event through a custom template and drains the producer on close. It verifies one successful callback and reads the supplied key and value through an independent consumer. The test deletes its topic. Run `make dev-down` to stop the services.
 
 The target uses `127.0.0.1:29092` by default. Set `CDC_KAFKA_PORT` before starting Compose to change the host port. The example connector’s `kafka:9092` address is for the Compose network.
 
-Run `go test -race -count=1 ./internal/sink/kafka` without Docker to check unreachable brokers, rejected events and canceled shutdown.
+Run `go test -race -count=1 ./internal/routing ./internal/sink/kafka` without Docker to check custom templates, invalid routes, topic length limits, unreachable brokers, rejected events and canceled shutdown. The documentation tests resolve the example configuration with the same router and compare the topic with the guides and diagram.
 
 ## Local PostgreSQL and Kafka
 
