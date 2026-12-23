@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func paidRow() OutboxRow {
+func createPaidRow() OutboxRow {
 	return OutboxRow{
 		ID: []byte("event-0001"), AggregateType: []byte("order"), AggregateID: []byte("001001"),
 		EventType: []byte("OrderPaid"), EventVersion: []byte("1"),
@@ -17,12 +17,12 @@ func paidRow() OutboxRow {
 }
 
 func TestEventsPreserveApplicationData(t *testing.T) {
-	row := paidRow()
-	second := paidRow()
+	row := createPaidRow()
+	second := createPaidRow()
 	second.ID = []byte("event-0002")
 	second.Headers = nil
 	tx := Transaction{XID: 44, EndLSN: 100, CommitTime: time.Unix(1, 0), Rows: []OutboxRow{row, second}}
-	batch, err := tx.events(t.Context())
+	batch, err := tx.buildEvents(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,9 +62,9 @@ func TestInvalidRowRejectsWholeBatch(t *testing.T) {
 		{"timestamp", func(r *OutboxRow) { r.Timestamp = []byte("infinity") }},
 	} {
 		t.Run(tc.field, func(t *testing.T) {
-			tx := Transaction{Rows: []OutboxRow{paidRow(), paidRow()}, EndLSN: 90}
+			tx := Transaction{Rows: []OutboxRow{createPaidRow(), createPaidRow()}, EndLSN: 90}
 			tc.change(&tx.Rows[1])
-			got, err := tx.events(t.Context())
+			got, err := tx.buildEvents(t.Context())
 			if err == nil || !strings.Contains(err.Error(), "row 2: outbox."+tc.field) || strings.Contains(err.Error(), "sensitive") || got.Events != nil || got.EndLSN != 0 {
 				t.Fatalf("batch %+v, error %v", got, err)
 			}

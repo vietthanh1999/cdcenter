@@ -7,7 +7,7 @@ import (
 
 // Validate the protocol v1 layout before pglogrepl indexes variable-length
 // fields or allocates tuple values using lengths supplied by the server.
-func validPayload(data []byte) bool {
+func isValidPayload(data []byte) bool {
 	if len(data) == 0 {
 		return false
 	}

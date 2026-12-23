@@ -11,11 +11,11 @@ import (
 // CheckConfig returns the number of connectors only after the entire file passes
 // validation. Never log the config itself, which contains connection credentials.
 func CheckConfig(path string, logger *slog.Logger) (int, error) {
-	cfg, err := config.Load(path)
+	cfg, err := config.LoadConfig(path)
 	if err != nil {
 		return 0, err
 	}
-	if err := cfg.Validate(); err != nil {
+	if err := cfg.ValidateConfig(); err != nil {
 		return 0, fmt.Errorf("invalid configuration: %w", err)
 	}
 

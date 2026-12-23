@@ -28,7 +28,7 @@ func (c *Connections) ReadEvents(ctx context.Context, source config.Source, fiel
 		return errors.New("postgres: missing event handler")
 	}
 	return c.ReadTransactions(ctx, source, fields, limits, func(ctx context.Context, tx Transaction) error {
-		batch, err := tx.events(ctx)
+		batch, err := tx.buildEvents(ctx)
 		if err != nil {
 			return err
 		}
@@ -36,13 +36,13 @@ func (c *Connections) ReadEvents(ctx context.Context, source config.Source, fiel
 	})
 }
 
-func (tx Transaction) events(ctx context.Context) (EventBatch, error) {
+func (tx Transaction) buildEvents(ctx context.Context) (EventBatch, error) {
 	events := make([]outbox.Event, len(tx.Rows))
 	for i, row := range tx.Rows {
 		if err := ctx.Err(); err != nil {
 			return EventBatch{}, err
 		}
-		event, err := row.event()
+		event, err := row.buildEvent()
 		if err != nil {
 			return EventBatch{}, fmt.Errorf("postgres: outbox row %d: %w", i+1, err)
 		}
@@ -51,7 +51,7 @@ func (tx Transaction) events(ctx context.Context) (EventBatch, error) {
 	return EventBatch{XID: tx.XID, EndLSN: tx.EndLSN, Events: events}, nil
 }
 
-func (r OutboxRow) event() (outbox.Event, error) {
+func (r OutboxRow) buildEvent() (outbox.Event, error) {
 	version, err := strconv.ParseInt(string(r.EventVersion), 10, 64)
 	if err != nil {
 		return outbox.Event{}, errors.New("outbox.event_version: expected a positive integer")
@@ -69,7 +69,7 @@ func (r OutboxRow) event() (outbox.Event, error) {
 		EventType: string(r.EventType), EventVersion: version, OccurredAt: timestamp.Time.UTC(),
 		Payload: bytes.Clone(r.Payload), Headers: headers,
 	}
-	if err := event.Validate(); err != nil {
+	if err := event.ValidateEvent(); err != nil {
 		return outbox.Event{}, err
 	}
 	return event, nil

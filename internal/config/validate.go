@@ -7,9 +7,9 @@ import (
 	"strings"
 )
 
-// Validate checks the expanded configuration without contacting external services.
+// ValidateConfig checks the expanded configuration without contacting external services.
 // Errors identify fields by their YAML paths and never include configured values.
-func (cfg *Config) Validate() error {
+func (cfg *Config) ValidateConfig() error {
 	if len(cfg.Connectors) == 0 {
 		return errors.New("connectors: at least one connector is required")
 	}
@@ -23,7 +23,7 @@ func (cfg *Config) Validate() error {
 			return fmt.Errorf("connectors[%d].name: duplicate of connectors[%d].name", i, first)
 		}
 		names[name] = i
-		if err := c.validate(); err != nil {
+		if err := c.validateConnector(); err != nil {
 			return fmt.Errorf("connectors[%d].%w", i, err)
 		}
 	}
@@ -33,7 +33,7 @@ func (cfg *Config) Validate() error {
 	return nil
 }
 
-func (c Connector) validate() error {
+func (c Connector) validateConnector() error {
 	switch {
 	case c.Source.Type != "postgres":
 		return errors.New("source.type: must be postgres")
@@ -47,7 +47,7 @@ func (c Connector) validate() error {
 	if !qualifiedTable.MatchString(c.Source.Table) {
 		return errors.New("source.table: expected one schema-qualified outbox table")
 	}
-	if err := c.Outbox.Validate(); err != nil {
+	if err := c.Outbox.ValidateMapping(); err != nil {
 		return err
 	}
 	switch {
@@ -98,8 +98,8 @@ var (
 	topicTemplate  = regexp.MustCompile(`^[-.a-zA-Z0-9_]*\{\{aggregate_type\}\}[-.a-zA-Z0-9_]*$`)
 )
 
-// Validate checks the configured names independently of database metadata.
-func (o Outbox) Validate() error {
+// ValidateMapping checks the configured names independently of database metadata.
+func (o Outbox) ValidateMapping() error {
 	fields := []struct{ key, column string }{
 		{"id", o.ID}, {"aggregate_type", o.AggregateType}, {"aggregate_id", o.AggregateID},
 		{"event_type", o.EventType}, {"event_version", o.EventVersion},

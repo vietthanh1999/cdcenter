@@ -24,10 +24,10 @@ func commitTransaction() MappedMessage {
 	return MappedMessage{Commit: &pglogrepl.CommitMessage{CommitLSN: 10, TransactionEndLSN: 20, CommitTime: time.Unix(100, 0)}}
 }
 
-func expectPending(t *testing.T, b *transactionBuffer, msgs ...MappedMessage) {
+func expectPendingRows(t *testing.T, b *transactionBuffer, msgs ...MappedMessage) {
 	t.Helper()
 	for _, msg := range msgs {
-		if tx, err := b.consume(msg); tx != nil || err != nil {
+		if tx, err := b.consumeMessage(msg); tx != nil || err != nil {
 			t.Fatalf("unexpected transaction %v or error %v", tx, err)
 		}
 	}
@@ -35,13 +35,13 @@ func expectPending(t *testing.T, b *transactionBuffer, msgs ...MappedMessage) {
 
 func TestTransactionRelease(t *testing.T) {
 	b := transactionBuffer{limits: TransactionLimits{MaxRows: 2, MaxBytes: 3}}
-	expectPending(t, &b, beginTransaction(41), commitTransaction()) // No matching rows.
-	expectPending(t, &b, beginTransaction(42), insertRow("a"), insertRow("bc"))
-	tx, err := b.consume(commitTransaction())
+	expectPendingRows(t, &b, beginTransaction(41), commitTransaction()) // No matching rows.
+	expectPendingRows(t, &b, beginTransaction(42), insertRow("a"), insertRow("bc"))
+	tx, err := b.consumeMessage(commitTransaction())
 	if err != nil || tx == nil || tx.XID != 42 || tx.EndLSN != 20 || !tx.CommitTime.Equal(time.Unix(100, 0)) {
 		t.Fatalf("transaction %v, error %v", tx, err)
 	}
-	expectPending(t, &b, beginTransaction(43), insertRow("xyz"))
+	expectPendingRows(t, &b, beginTransaction(43), insertRow("xyz"))
 	if len(tx.Rows) != 2 || string(tx.Rows[0].ID) != "a" || string(tx.Rows[1].ID) != "bc" {
 		t.Fatal("released rows were reordered or overwritten")
 	}
@@ -58,12 +58,12 @@ func TestTransactionLimits(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := transactionBuffer{limits: tc.limits}
-			expectPending(t, &b, beginTransaction(1), insertRow(tc.first))
-			tx, err := b.consume(insertRow(tc.second))
+			expectPendingRows(t, &b, beginTransaction(1), insertRow(tc.first))
+			tx, err := b.consumeMessage(insertRow(tc.second))
 			if tx != nil || !errors.Is(err, ErrTransactionLimit) || b.rows != nil || b.begin != nil || b.bytes != 0 {
 				t.Fatalf("transaction %v, error %v, buffer %v", tx, err, b)
 			}
-			if tx, err := b.consume(commitTransaction()); tx != nil || err == nil {
+			if tx, err := b.consumeMessage(commitTransaction()); tx != nil || err == nil {
 				t.Fatal("released partial transaction")
 			}
 		})
@@ -73,8 +73,8 @@ func TestTransactionLimits(t *testing.T) {
 func TestTransactionCountsEveryField(t *testing.T) {
 	row := OutboxRow{ID: []byte("a"), AggregateType: []byte("b"), AggregateID: []byte("c"), EventType: []byte("d"), EventVersion: []byte("1"), Payload: []byte("{}"), Timestamp: []byte("e"), Headers: []byte("{}")}
 	b := transactionBuffer{limits: TransactionLimits{MaxRows: 1, MaxBytes: 9}}
-	expectPending(t, &b, beginTransaction(1))
-	if tx, err := b.consume(MappedMessage{Insert: &row}); tx != nil || !errors.Is(err, ErrTransactionLimit) {
+	expectPendingRows(t, &b, beginTransaction(1))
+	if tx, err := b.consumeMessage(MappedMessage{Insert: &row}); tx != nil || !errors.Is(err, ErrTransactionLimit) {
 		t.Fatal("oversized row was accepted")
 	}
 }
@@ -82,14 +82,14 @@ func TestTransactionCountsEveryField(t *testing.T) {
 func TestIncompleteTransaction(t *testing.T) {
 	limits := TransactionLimits{MaxRows: 2, MaxBytes: 10}
 	b := transactionBuffer{limits: limits}
-	expectPending(t, &b, beginTransaction(1), insertRow("pending"))
+	expectPendingRows(t, &b, beginTransaction(1), insertRow("pending"))
 	fresh := transactionBuffer{limits: limits}
-	if tx, err := fresh.consume(commitTransaction()); tx != nil || err == nil {
+	if tx, err := fresh.consumeMessage(commitTransaction()); tx != nil || err == nil {
 		t.Fatal("commit without a begin")
 	}
 	mismatch := commitTransaction()
 	mismatch.Commit.CommitLSN++
-	if tx, err := b.consume(mismatch); tx != nil || err == nil || b.rows != nil {
+	if tx, err := b.consumeMessage(mismatch); tx != nil || err == nil || b.rows != nil {
 		t.Fatal("accepted mismatched commit")
 	}
 }

@@ -12,11 +12,11 @@ import (
 )
 
 func TestTransactionReplayAfterInterruption(t *testing.T) {
-	observer, slot := slotSession(t)
+	observer, slot := openSlotSession(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	t.Setenv("POSTGRES_DSN", composeDSN(t))
-	cfg, err := config.Load("../../../configs/example.yaml")
+	t.Setenv("POSTGRES_DSN", getComposeDSN(t))
+	cfg, err := config.LoadConfig("../../../configs/example.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,23 +44,23 @@ func TestTransactionReplayAfterInterruption(t *testing.T) {
 	}()
 	var batches []Transaction
 	done := errors.New("test batch received")
-	read := func(maxRows int) error {
-		reader, err := Open(ctx, connector.Source.DSN)
+	readBatches := func(maxRows int) error {
+		reader, err := OpenSessions(ctx, connector.Source.DSN)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer reader.Close(context.Background())
+		defer reader.CloseSessions(context.Background())
 		return reader.ReadTransactions(ctx, connector.Source, connector.Outbox, TransactionLimits{MaxRows: maxRows, MaxBytes: 4096}, func(_ context.Context, tx Transaction) error {
 			batches = append(batches, tx)
 			return done
 		})
 	}
 	// Interrupt after the first row is buffered. No prefix may escape.
-	if err := read(1); !errors.Is(err, ErrTransactionLimit) || len(batches) != 0 {
+	if err := readBatches(1); !errors.Is(err, ErrTransactionLimit) || len(batches) != 0 {
 		t.Fatalf("received %d batches, error %v", len(batches), err)
 	}
 	checkReleasedSlot(t, observer, slot, start)
-	if err := read(2); !errors.Is(err, done) || len(batches) != 1 {
+	if err := readBatches(2); !errors.Is(err, done) || len(batches) != 1 {
 		t.Fatalf("received %d batches, error %v", len(batches), err)
 	}
 	tx := batches[0]

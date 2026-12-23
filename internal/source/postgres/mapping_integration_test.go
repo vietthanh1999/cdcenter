@@ -14,19 +14,19 @@ import (
 )
 
 func TestMappedStreamRefresh(t *testing.T) {
-	c, slot := slotSession(t)
+	c, slot := openSlotSession(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	table := pgx.Identifier{"public", slot}.Sanitize()
 	pub := pgx.Identifier{slot}.Sanitize()
 	source := config.Source{Slot: slot, Publication: slot, Table: "public." + slot}
-	exec := func(sql string) {
+	executeSQL := func(sql string) {
 		t.Helper()
 		if _, err := c.sql.Exec(ctx, sql); err != nil {
 			t.Fatal(err)
 		}
 	}
-	exec("CREATE TABLE " + table + ` (
+	executeSQL("CREATE TABLE " + table + ` (
   internal_note text DEFAULT 'private', body jsonb, name text, revision smallint,
   ref bigint, kind varchar, event_key text, sent_at timestamptz DEFAULT now())`)
 	defer func() {
@@ -46,15 +46,15 @@ func TestMappedStreamRefresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	insert := "INSERT INTO " + table + " (body,name,revision,ref,kind,event_key) VALUES "
-	exec(insert + `('{"ok":true}','OrderPaid',1,1001,'order','first')`)
-	exec("ALTER TABLE " + table + " ADD COLUMN extra text DEFAULT 'hidden'")
-	exec(insert + `('{}','OrderShipped',2,1001,'order','second')`)
-	exec("ALTER TABLE " + table + " RENAME COLUMN body TO renamed")
-	exec("INSERT INTO " + table + " DEFAULT VALUES")
+	executeSQL(insert + `('{"ok":true}','OrderPaid',1,1001,'order','first')`)
+	executeSQL("ALTER TABLE " + table + " ADD COLUMN extra text DEFAULT 'hidden'")
+	executeSQL(insert + `('{}','OrderShipped',2,1001,'order','second')`)
+	executeSQL("ALTER TABLE " + table + " RENAME COLUMN body TO renamed")
+	executeSQL("INSERT INTO " + table + " DEFAULT VALUES")
 
 	var ids []string
 	var boundaries string
-	err = c.ReadMappedOutbox(ctx, source, customFields(), func(_ context.Context, msg MappedMessage) error {
+	err = c.ReadMappedOutbox(ctx, source, buildCustomFields(), func(_ context.Context, msg MappedMessage) error {
 		switch {
 		case msg.Begin != nil:
 			boundaries += "B"

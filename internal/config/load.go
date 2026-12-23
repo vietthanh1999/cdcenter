@@ -10,8 +10,8 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Load reads one YAML document without including configuration values in errors.
-func Load(path string) (*Config, error) {
+// LoadConfig reads one YAML document without including configuration values in errors.
+func LoadConfig(path string) (*Config, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("open configuration: %w", err)

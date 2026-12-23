@@ -33,7 +33,7 @@ func (c *Connections) ReadMappedOutbox(ctx context.Context, source config.Source
 	if handle == nil {
 		return errors.New("postgres: missing mapped outbox handler")
 	}
-	if err := fields.Validate(); err != nil {
+	if err := fields.ValidateMapping(); err != nil {
 		return err
 	}
 	var mapping columnMapping
@@ -42,9 +42,9 @@ func (c *Connections) ReadMappedOutbox(ctx context.Context, source config.Source
 		case *pglogrepl.BeginMessage:
 			return handle(ctx, MappedMessage{Begin: m})
 		case *pglogrepl.RelationMessage:
-			return mapping.refresh(source.Table, fields, m)
+			return mapping.refreshMapping(source.Table, fields, m)
 		case *pglogrepl.InsertMessage:
-			row, err := mapping.project(m)
+			row, err := mapping.projectRow(m)
 			if err != nil {
 				return err
 			}
@@ -66,7 +66,7 @@ type columnMapping struct {
 	payload, timestamp, headers    int
 }
 
-func (m *columnMapping) refresh(table string, fields config.Outbox, rel *pglogrepl.RelationMessage) error {
+func (m *columnMapping) refreshMapping(table string, fields config.Outbox, rel *pglogrepl.RelationMessage) error {
 	// Invalidate first so a failed refresh cannot leave a usable stale mapping.
 	*m = columnMapping{}
 	if rel.RelationID == 0 || rel.Namespace+"."+rel.RelationName != table || int(rel.ColumnNum) != len(rel.Columns) {
@@ -118,7 +118,7 @@ func (m *columnMapping) refresh(table string, fields config.Outbox, rel *pglogre
 	return nil
 }
 
-func (m columnMapping) project(insert *pglogrepl.InsertMessage) (*OutboxRow, error) {
+func (m columnMapping) projectRow(insert *pglogrepl.InsertMessage) (*OutboxRow, error) {
 	if m.relationID == 0 || insert.RelationID != m.relationID || insert.Tuple == nil || len(insert.Tuple.Columns) != m.width {
 		return nil, errors.New("postgres: missing or inconsistent outbox mapping")
 	}

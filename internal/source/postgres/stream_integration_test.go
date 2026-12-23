@@ -14,7 +14,7 @@ import (
 )
 
 func TestStreamCommittedOutbox(t *testing.T) {
-	c, slot := slotSession(t)
+	c, slot := openSlotSession(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	pub := "Order, team's " + slot
@@ -56,7 +56,7 @@ func TestStreamCommittedOutbox(t *testing.T) {
 }
 
 func TestStreamIdleKeepaliveAndCancellation(t *testing.T) {
-	observer, slot := slotSession(t)
+	observer, slot := openSlotSession(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	start, err := observer.EnsureSlot(ctx, slot)
@@ -68,16 +68,16 @@ func TestStreamIdleKeepaliveAndCancellation(t *testing.T) {
 	if _, err := observer.sql.Exec(ctx, "SELECT pg_logical_emit_message(true, 'cdc_test', 'idle')"); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := pgx.ParseConfig(composeDSN(t))
+	cfg, err := pgx.ParseConfig(getComposeDSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg.RuntimeParams["wal_sender_timeout"] = "2s"
-	reader, err := connect(ctx, cfg)
+	reader, err := connectSessions(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reader.Close(context.Background())
+	defer reader.CloseSessions(context.Background())
 	streamCtx, stop := context.WithCancel(ctx)
 	observed := make(chan error, 1)
 	go func() {
@@ -129,7 +129,7 @@ func checkReleasedSlot(t *testing.T, c *Connections, slot string, start pglogrep
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if got, err := c.SlotPosition(ctx, slot); err != nil || got != start {
+	if got, err := c.ReadSlotPosition(ctx, slot); err != nil || got != start {
 		t.Fatalf("slot moved from %s to %s, error %v", start, got, err)
 	}
 }

@@ -47,12 +47,12 @@ func TestStreamError(t *testing.T) {
 	cause := &pgconn.PgError{Code: "42704", Message: "sensitive"}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	err := streamError(ctx, "start", cause)
+	err := formatStreamError(ctx, "start", cause)
 	if !strings.Contains(err.Error(), "42704") || strings.Contains(err.Error(), "sensitive") {
 		t.Fatal(err)
 	}
 	cancel()
-	if err := streamError(ctx, "receive", cause); !errors.Is(err, context.Canceled) {
+	if err := formatStreamError(ctx, "receive", cause); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }

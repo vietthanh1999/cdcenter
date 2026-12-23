@@ -29,24 +29,24 @@ func TestReadEventsMappings(t *testing.T) {
 
 func readPaidEvent(t *testing.T, custom bool) outbox.Event {
 	t.Helper()
-	c, slot := slotSession(t)
+	c, slot := openSlotSession(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	t.Setenv("POSTGRES_DSN", composeDSN(t))
-	cfg, err := config.Load("../../../configs/example.yaml")
+	t.Setenv("POSTGRES_DSN", getComposeDSN(t))
+	cfg, err := config.LoadConfig("../../../configs/example.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	fields := cfg.Connectors[0].Outbox
 	table := pgx.Identifier{"public", slot}.Sanitize()
 	source := config.Source{Slot: slot, Publication: slot, Table: "public." + slot}
-	exec := func(statement string) {
+	executeSQL := func(statement string) {
 		t.Helper()
 		if _, err := c.sql.Exec(ctx, statement); err != nil {
 			t.Fatal(err)
 		}
 	}
-	exec("CREATE TABLE " + table + " (LIKE public.outbox_events)")
+	executeSQL("CREATE TABLE " + table + " (LIKE public.outbox_events)")
 	defer func() {
 		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
 		defer stop()
@@ -59,7 +59,7 @@ func readPaidEvent(t *testing.T, custom bool) outbox.Event {
 	if custom {
 		for _, column := range []*string{&fields.ID, &fields.AggregateType, &fields.AggregateID, &fields.EventType, &fields.EventVersion, &fields.Payload, &fields.Headers, &fields.Timestamp} {
 			renamed := "custom_" + *column
-			exec("ALTER TABLE " + table + " RENAME COLUMN " + pgx.Identifier{*column}.Sanitize() + " TO " + pgx.Identifier{renamed}.Sanitize())
+			executeSQL("ALTER TABLE " + table + " RENAME COLUMN " + pgx.Identifier{*column}.Sanitize() + " TO " + pgx.Identifier{renamed}.Sanitize())
 			*column = renamed
 		}
 	}
@@ -73,9 +73,9 @@ func readPaidEvent(t *testing.T, custom bool) outbox.Event {
 	insert := "INSERT INTO " + table + " VALUES "
 	const paid = `('b4a87327-647f-4a74-bfc1-8cb24f90fb24','order','1001','OrderPaid',1,
  '{"order_id":1001}','{"correlation_id":"checkout-42"}','2026-12-22 23:26:00+07')`
-	exec(insert + paid)
+	executeSQL(insert + paid)
 	// JSON null is syntactically valid in PostgreSQL but not an event payload.
-	exec(insert + paid + `, (gen_random_uuid(),'order','1002','OrderPaid',1,'null',NULL,now())`)
+	executeSQL(insert + paid + `, (gen_random_uuid(),'order','1002','OrderPaid',1,'null',NULL,now())`)
 	var events []outbox.Event
 	err = c.ReadEvents(ctx, source, fields, TransactionLimits{MaxRows: 2, MaxBytes: 4096}, func(_ context.Context, batch EventBatch) error {
 		events = append(events, batch.Events...)

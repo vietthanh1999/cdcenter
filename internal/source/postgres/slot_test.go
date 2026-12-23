@@ -21,7 +21,7 @@ func TestSlotNames(t *testing.T) {
 func TestSlotPositionValidation(t *testing.T) {
 	valid := slotState{kind: "logical", plugin: "pgoutput", sameDatabase: true,
 		wal: "extended", hasRestart: true, confirmed: "0/FE"}
-	if got, err := valid.position(); got != 254 || err != nil {
+	if got, err := valid.resolvePosition(); got != 254 || err != nil {
 		t.Fatalf("position %s, error %v", got, err)
 	}
 	for _, tc := range []struct {
@@ -44,7 +44,7 @@ func TestSlotPositionValidation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := valid
 			tc.change(&s)
-			if got, err := s.position(); got != 0 || err == nil || !strings.Contains(err.Error(), tc.want) {
+			if got, err := s.resolvePosition(); got != 0 || err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("position %s, expected %q error, got %v", got, tc.want, err)
 			}
 		})

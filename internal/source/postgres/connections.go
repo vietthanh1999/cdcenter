@@ -19,9 +19,9 @@ type Connections struct {
 	replication *pgconn.PgConn
 }
 
-// Open establishes both sessions or closes any session opened during startup.
+// OpenSessions establishes both sessions or closes any session opened during startup.
 // The caller owns the returned connections even after ctx is canceled.
-func Open(ctx context.Context, dsn string) (*Connections, error) {
+func OpenSessions(ctx context.Context, dsn string) (*Connections, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -32,10 +32,10 @@ func Open(ctx context.Context, dsn string) (*Connections, error) {
 	if err != nil {
 		return nil, errors.New("postgres: invalid DSN")
 	}
-	return connect(ctx, cfg)
+	return connectSessions(ctx, cfg)
 }
 
-func connect(ctx context.Context, cfg *pgx.ConnConfig) (*Connections, error) {
+func connectSessions(ctx context.Context, cfg *pgx.ConnConfig) (*Connections, error) {
 	// The adapter owns the connection mode, even when the DSN sets one.
 	delete(cfg.RuntimeParams, "replication")
 	repl := cfg.Config.Copy()
@@ -43,14 +43,14 @@ func connect(ctx context.Context, cfg *pgx.ConnConfig) (*Connections, error) {
 
 	sql, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
-		return nil, connectError(ctx, "SQL", err)
+		return nil, formatConnectionError(ctx, "SQL", err)
 	}
 	stream, err := pgconn.ConnectConfig(ctx, repl)
 	if err != nil {
 		// Cancellation during the second dial must not prevent cleanup.
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		failure := connectError(ctx, "replication", err)
+		failure := formatConnectionError(ctx, "replication", err)
 		if sql.Close(cleanup) != nil {
 			return nil, errors.Join(failure, errors.New("postgres: SQL cleanup failed"))
 		}
@@ -61,7 +61,7 @@ func connect(ctx context.Context, cfg *pgx.ConnConfig) (*Connections, error) {
 
 // Driver errors may contain credentials or user-provided connection parameters.
 // Preserve cancellation and SQLSTATE without exposing the original error.
-func connectError(ctx context.Context, session string, cause error) error {
+func formatConnectionError(ctx context.Context, session string, cause error) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("postgres: %s connection: %w", session, err)
 	}
@@ -72,8 +72,8 @@ func connectError(ctx context.Context, session string, cause error) error {
 	return fmt.Errorf("postgres: %s connection failed", session)
 }
 
-// Close attempts both closes even if the first fails. Repeated calls are safe.
-func (c *Connections) Close(ctx context.Context) error {
+// CloseSessions attempts both closes even if the first fails. Repeated calls are safe.
+func (c *Connections) CloseSessions(ctx context.Context) error {
 	var errs []error
 	if c.replication.Close(ctx) != nil {
 		errs = append(errs, errors.New("postgres: failed to close replication session"))

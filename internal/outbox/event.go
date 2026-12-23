@@ -23,8 +23,8 @@ type Event struct {
 	Headers       map[string]string `json:"-"`
 }
 
-// Validate checks the envelope without interpreting the application's payload.
-func (e Event) Validate() error {
+// ValidateEvent checks the envelope without interpreting the application's payload.
+func (e Event) ValidateEvent() error {
 	for _, f := range []struct{ name, value string }{
 		{"id", e.ID}, {"aggregate_type", e.AggregateType}, {"aggregate_id", e.AggregateID}, {"event_type", e.EventType},
 	} {
