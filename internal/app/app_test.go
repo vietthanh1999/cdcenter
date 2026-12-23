@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/vietthanh1999/cdcenter/internal/app"
+	"github.com/vietthanh1999/cdconnector/internal/app"
 )
 
 func TestCheckConfigFailure(t *testing.T) {

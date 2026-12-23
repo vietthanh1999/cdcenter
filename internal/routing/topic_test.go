@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vietthanh1999/cdcenter/internal/routing"
+	"github.com/vietthanh1999/cdconnector/internal/routing"
 )
 
 func TestResolveTopic(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vietthanh1999/cdcenter/internal/config"
+	"github.com/vietthanh1999/cdconnector/internal/config"
 )
 
 func loadExampleConfig(t *testing.T) *config.Config {

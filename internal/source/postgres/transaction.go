@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pglogrepl"
 
-	"github.com/vietthanh1999/cdcenter/internal/config"
+	"github.com/vietthanh1999/cdconnector/internal/config"
 )
 
 // TransactionLimits bounds retained mapped values and the number of row

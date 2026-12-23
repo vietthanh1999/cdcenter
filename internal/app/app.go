@@ -1,11 +1,11 @@
-// Package app coordinates CDCenter startup independently of the command line.
+// Package app coordinates CDConnector startup independently of the command line.
 package app
 
 import (
 	"fmt"
 	"log/slog"
 
-	"github.com/vietthanh1999/cdcenter/internal/config"
+	"github.com/vietthanh1999/cdconnector/internal/config"
 )
 
 // CheckConfig returns the number of connectors only after the entire file passes

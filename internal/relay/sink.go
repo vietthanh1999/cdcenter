@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/vietthanh1999/cdcenter/internal/outbox"
+	"github.com/vietthanh1999/cdconnector/internal/outbox"
 )
 
 // Sink accepts events in submission order. The caller serializes operations.

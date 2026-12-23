@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pglogrepl"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/vietthanh1999/cdcenter/internal/config"
+	"github.com/vietthanh1999/cdconnector/internal/config"
 )
 
 func buildCustomFields() config.Outbox {

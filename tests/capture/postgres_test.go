@@ -14,8 +14,8 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	pgcontainer "github.com/testcontainers/testcontainers-go/modules/postgres"
 
-	"github.com/vietthanh1999/cdcenter/internal/config"
-	"github.com/vietthanh1999/cdcenter/internal/source/postgres"
+	"github.com/vietthanh1999/cdconnector/internal/config"
+	"github.com/vietthanh1999/cdconnector/internal/source/postgres"
 )
 
 func TestCommittedOutboxCapture(t *testing.T) {

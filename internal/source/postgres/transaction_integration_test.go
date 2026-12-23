@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vietthanh1999/cdcenter/internal/config"
+	"github.com/vietthanh1999/cdconnector/internal/config"
 )
 
 func TestTransactionReplayAfterInterruption(t *testing.T) {

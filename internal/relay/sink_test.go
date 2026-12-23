@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/vietthanh1999/cdcenter/internal/outbox"
-	"github.com/vietthanh1999/cdcenter/internal/relay"
+	"github.com/vietthanh1999/cdconnector/internal/outbox"
+	"github.com/vietthanh1999/cdconnector/internal/relay"
 )
 
 var errClosed = errors.New("sink closed")

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="306" viewBox="0 0 1000 306" role="img" aria-labelledby="title desc">
-  <title id="title">Planned CDCenter outbox delivery</title>
-  <desc id="desc">The order service commits an order update and an outbox insert together. CDCenter reads committed inserts from PostgreSQL and publishes JSON or Avro to commerce.order.events.v1 on Kafka. Delivery acknowledgments allow CDCenter to report a safe WAL position.</desc>
+  <title id="title">Planned CDConnector outbox delivery</title>
+  <desc id="desc">The order service commits an order update and an outbox insert together. CDConnector reads committed inserts from PostgreSQL and publishes JSON or Avro to commerce.order.events.v1 on Kafka. Delivery acknowledgments allow CDConnector to report a safe WAL position.</desc>
   <defs>
     <linearGradient id="relay" x2="1" y2="1">
       <stop stop-color="#16489d"/><stop offset="1" stop-color="#102d65"/>
@@ -36,7 +36,7 @@
     </g>
     <g font-size="21" font-weight="bold">
       <text x="91" y="98">PostgreSQL</text>
-      <text x="472" y="98" fill="white">CDCenter</text>
+      <text x="468" y="98" font-size="19" fill="white">CDConnector</text>
       <text x="819" y="98" font-size="20">Apache Kafka</text>
     </g>
     <path d="M50 120h194m534 0h172" stroke="#dce6f1"/>

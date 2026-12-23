@@ -1,12 +1,12 @@
-# CDCenter architecture
+# CDConnector architecture
 
 **Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract). The [Kafka producer](#kafka-producer) routes events by aggregate type. Automatic key selection, encoding and delivery-based checkpoints remain on the [roadmap](../ROADMAP.md).
 
 ## Responsibilities
 
-The application owns the business decision, event identity, payload and version. PostgreSQL commits the business write and its outbox insert atomically. CDCenter will read inserts through an insert-only publication and publish them to Kafka. Consumers own deduplication and the effects of handling each event.
+The application owns the business decision, event identity, payload and version. PostgreSQL commits the business write and its outbox insert atomically. CDConnector will read inserts through an insert-only publication and publish them to Kafka. Consumers own deduplication and the effects of handling each event.
 
-![Planned outbox delivery from PostgreSQL through CDCenter to Kafka, with acknowledgments flowing back](images/outbox-relay.svg)
+![Planned outbox delivery from PostgreSQL through CDConnector to Kafka, with acknowledgments flowing back](images/outbox-relay.svg)
 
 A direct change to a business table has no event semantics here. The relay does not infer a payment from an order status or emit row images.
 
@@ -93,7 +93,7 @@ Both operations read [pg_replication_slots](https://www.postgresql.org/docs/17/v
 
 The reader requests `pgoutput` protocol version 1. It passes each WAL frame to a synchronous handler in receive order. The handler owns the copied payload and must return promptly and honor cancellation. While it runs, the reader cannot process another frame or answer a keepalive. The [decoder](#pgoutput-decoding) consumes these frames in order. The [transaction reader](#transaction-buffering) groups mapped inserts by commit boundary.
 
-When PostgreSQL requests a keepalive reply, the reader reports the initial confirmed position for write, flush and apply. The server WAL end and received data can be ahead of that position. Neither receipt nor a successful handler call advances the checkpoint. [Delivery-based feedback](https://github.com/vietthanh1999/cdcenter/issues/26) is planned. Until then, expect replay on restart and monitor retained WAL.
+When PostgreSQL requests a keepalive reply, the reader reports the initial confirmed position for write, flush and apply. The server WAL end and received data can be ahead of that position. Neither receipt nor a successful handler call advances the checkpoint. [Delivery-based feedback](https://github.com/vietthanh1999/cdconnector/issues/26) is planned. Until then, expect replay on restart and monitor retained WAL.
 
 Cancellation interrupts network I/O. Handler failures, malformed frames and server errors stop the reader. Once streaming starts, exit closes the replication session to release the slot. The caller still closes the connection pair and opens a fresh pair before retrying.
 
@@ -284,4 +284,4 @@ WAL retention protects replication recovery. Outbox retention preserves the even
 - **Replay** — Read only retained outbox events. Resolve the original writer schema for Avro replay. Preserve their original IDs, timestamps, versions, payloads, headers and keys. Track replay separately from live checkpoints. Coordinate the cutover with live traffic to avoid gaps and document ordering limits.
 - **Missing history** — If neither WAL nor retained events cover a gap, report it and reconcile with the application owner. A current business row cannot recreate past domain events.
 
-See the [retention and replay milestone](https://github.com/vietthanh1999/cdcenter/milestone/7) for the planned safeguards and tests.
+See the [retention and replay milestone](https://github.com/vietthanh1999/cdconnector/milestone/7) for the planned safeguards and tests.

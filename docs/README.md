@@ -1,6 +1,6 @@
-# CDCenter documentation
+# CDConnector documentation
 
-This directory is the source of truth for CDCenter's supported behavior and design. Read the version on the branch you are building. The root README is an introduction. The roadmap describes future work.
+This directory is the source of truth for CDConnector's supported behavior and design. Read the version on the branch you are building. The root README is an introduction. The roadmap describes future work.
 
 | Question | Authoritative reference |
 | --- | --- |
@@ -25,7 +25,7 @@ This directory is the source of truth for CDCenter's supported behavior and desi
 
 ## Project identity
 
-The [CDCenter wordmark](brand/cdcenter.png) uses indigo lettering and an orange terminal square. Preserve its aspect ratio and transparent background on both light and dark surfaces.
+The [CDConnector wordmark](brand/cdconnector.png) uses indigo lettering and an orange terminal square. Preserve its aspect ratio and transparent background on both light and dark surfaces.
 
 ## Decisions
 

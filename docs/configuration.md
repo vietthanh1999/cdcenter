@@ -71,7 +71,7 @@ The reader validates the envelope and JSON syntax. Applications own the meaning 
 
 The project examples use `<domain>.<aggregate>.events.v<major>`. This is a convention for shared streams. Existing connectors may keep their own valid templates.
 
-The [example connector](../configs/example.yaml) sets `sink.topic_template` to `commerce.{{aggregate_type}}.events.v1`. For an `order` aggregate, the producer selects `commerce.order.events.v1`. Both `OrderPaid` and `OrderShipped` belong on that topic. Using the order ID as the record key is planned in [issue #20](https://github.com/vietthanh1999/cdcenter/issues/20).
+The [example connector](../configs/example.yaml) sets `sink.topic_template` to `commerce.{{aggregate_type}}.events.v1`. For an `order` aggregate, the producer selects `commerce.order.events.v1`. Both `OrderPaid` and `OrderShipped` belong on that topic. Using the order ID as the record key is planned in [issue #20](https://github.com/vietthanh1999/cdconnector/issues/20).
 
 - Use lowercase names with dots between segments and hyphens within multiword segments. Choose stable business names independent of database tables, deployments and service instances.
 - Keep the topic major version stable across compatible event changes. The application owns `event_version` for each event type. Registry revisions identify schema changes independently.

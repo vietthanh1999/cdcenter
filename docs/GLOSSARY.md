@@ -8,7 +8,7 @@
 
 **Connector** — One configured path from a PostgreSQL outbox to Kafka.
 
-**Publication** — A PostgreSQL definition that selects the tables and operations available to logical replication. CDCenter expects inserts from one outbox table.
+**Publication** — A PostgreSQL definition that selects the tables and operations available to logical replication. CDConnector expects inserts from one outbox table.
 
 **Logical replication slot** — A named PostgreSQL resource that tracks a consumer’s progress and retains required WAL within server limits. Slot names are unique across a cluster.
 
