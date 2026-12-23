@@ -23,7 +23,8 @@ func TestProducerDelivery(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	topic := fmt.Sprintf("cdcenter%d.order.events.v1", time.Now().UnixNano())
+	domain := fmt.Sprintf("cdcenter%d", time.Now().UnixNano())
+	topic := domain + ".order.events.v1"
 	consumer, err := kgo.NewClient(kgo.SeedBrokers(broker), kgo.ConsumeTopics(topic), kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()))
 	if err != nil {
 		t.Fatal(err)
@@ -52,8 +53,13 @@ func TestProducerDelivery(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	producer, err := OpenProducer(ctx, buildConfig(broker), func(event outbox.Event) (Record, error) {
-		return Record{Topic: topic, Key: []byte("supplied-key"), Value: event.Payload}, nil
+	cfg := buildConfig(broker)
+	cfg.TopicTemplate = domain + ".{{aggregate_type}}.events.v1"
+	producer, err := OpenProducer(ctx, cfg, func(resolved string, event outbox.Event) (Record, error) {
+		if resolved != topic {
+			t.Fatalf("builder received %q", resolved)
+		}
+		return Record{Key: []byte("supplied-key"), Value: event.Payload}, nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +67,7 @@ func TestProducerDelivery(t *testing.T) {
 	defer producer.CloseSink(ctx)
 	results := make(chan error, 2)
 	const value = `{"status":"paid"}`
-	if err := producer.PublishEvent(ctx, outbox.Event{Payload: []byte(value)}, func(err error) { results <- err }); err != nil {
+	if err := producer.PublishEvent(ctx, outbox.Event{AggregateType: "order", Payload: []byte(value)}, func(err error) { results <- err }); err != nil {
 		t.Fatal(err)
 	}
 	if err := producer.CloseSink(ctx); err != nil {

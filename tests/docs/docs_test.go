@@ -16,6 +16,7 @@ import (
 	"github.com/vietthanh1999/cdcenter/internal/cli"
 	"github.com/vietthanh1999/cdcenter/internal/config"
 	"github.com/vietthanh1999/cdcenter/internal/outbox"
+	"github.com/vietthanh1999/cdcenter/internal/routing"
 )
 
 const root = "../.."
@@ -199,8 +200,14 @@ func TestReadmeExamples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	template := cfg.Connectors[0].Sink.TopicTemplate
-	topic := strings.Replace(template, "{{aggregate_type}}", "order", 1)
+	template, err := routing.ParseTopicTemplate(cfg.Connectors[0].Sink.TopicTemplate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	topic, err := template.ResolveTopic("order")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, path := range []string{"README.md", "docs/configuration.md", "docs/architecture.md", "docs/images/outbox-relay.svg"} {
 		if !strings.Contains(readFile(t, path), topic) {
 			t.Errorf("%s must show the example topic %q", path, topic)

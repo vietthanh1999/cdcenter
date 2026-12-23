@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -13,20 +12,21 @@ import (
 	"github.com/vietthanh1999/cdcenter/internal/config"
 	"github.com/vietthanh1999/cdcenter/internal/outbox"
 	"github.com/vietthanh1999/cdcenter/internal/relay"
+	"github.com/vietthanh1999/cdcenter/internal/routing"
 )
 
-// Record contains the bytes and destination supplied by the caller.
+// Record contains the key and value supplied by the caller.
 type Record struct {
-	Topic      string
 	Key, Value []byte
 }
 
-// RecordBuilder supplies routing and encoding. Keep the bytes immutable until completion.
-type RecordBuilder func(outbox.Event) (Record, error)
+// RecordBuilder prepares the key and value for a resolved topic. Keep the bytes immutable until completion.
+type RecordBuilder func(topic string, event outbox.Event) (Record, error)
 
 // Producer implements relay.Sink. The caller serializes operations.
 type Producer struct {
 	client      *kgo.Client
+	topics      routing.TopicTemplate
 	buildRecord RecordBuilder
 	closeErr    error
 }
@@ -38,6 +38,10 @@ func OpenProducer(ctx context.Context, cfg config.Sink, buildRecord RecordBuilde
 	if buildRecord == nil {
 		return nil, errors.New("kafka: record builder is required")
 	}
+	topics, err := routing.ParseTopicTemplate(cfg.TopicTemplate)
+	if err != nil {
+		return nil, err
+	}
 	client, err := createProducer(cfg, 30*time.Second)
 	if err != nil {
 		return nil, err
@@ -48,7 +52,7 @@ func OpenProducer(ctx context.Context, cfg config.Sink, buildRecord RecordBuilde
 		client.Close()
 		return nil, fmt.Errorf("kafka: ping brokers: %w", err)
 	}
-	return &Producer{client: client, buildRecord: buildRecord}, nil
+	return &Producer{client: client, topics: topics, buildRecord: buildRecord}, nil
 }
 
 func createProducer(cfg config.Sink, timeout time.Duration) (*kgo.Client, error) {
@@ -93,15 +97,16 @@ func (p *Producer) PublishEvent(ctx context.Context, event outbox.Event, complet
 	if complete == nil {
 		return errors.New("kafka: completion callback is required")
 	}
-	record, err := p.buildRecord(event)
+	topic, err := p.topics.ResolveTopic(event.AggregateType)
+	if err != nil {
+		return err
+	}
+	record, err := p.buildRecord(topic, event)
 	if err != nil {
 		return fmt.Errorf("kafka: build record: %w", err)
 	}
-	if strings.TrimSpace(record.Topic) == "" {
-		return errors.New("kafka: record topic is required")
-	}
 	// TryProduce reports even queue saturation through the promise.
-	msg := &kgo.Record{Topic: record.Topic, Key: record.Key, Value: record.Value}
+	msg := &kgo.Record{Topic: topic, Key: record.Key, Value: record.Value}
 	p.client.TryProduce(ctx, msg, func(_ *kgo.Record, err error) {
 		complete(err)
 	})

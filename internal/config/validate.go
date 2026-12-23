@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/vietthanh1999/cdcenter/internal/routing"
 )
 
 // ValidateConfig checks the expanded configuration without contacting external services.
@@ -62,9 +64,10 @@ func (c Connector) validateConnector() error {
 	if err := c.Sink.ValidateProducer(); err != nil {
 		return err
 	}
+	if _, err := routing.ParseTopicTemplate(c.Sink.TopicTemplate); err != nil {
+		return err
+	}
 	switch {
-	case !topicTemplate.MatchString(c.Sink.TopicTemplate):
-		return errors.New("sink.topic_template: expected {{aggregate_type}} with optional topic prefix and suffix")
 	case c.Sink.PartitionKey != "aggregate_id":
 		return errors.New("sink.partition_key: must be aggregate_id")
 	case c.Delivery.Guarantee != "at_least_once":
@@ -90,7 +93,6 @@ const identifier = `[a-zA-Z_][a-zA-Z0-9_]*`
 var (
 	qualifiedTable = regexp.MustCompile("^" + identifier + "[.]" + identifier + "$")
 	columnName     = regexp.MustCompile("^" + identifier + "$")
-	topicTemplate  = regexp.MustCompile(`^[-.a-zA-Z0-9_]*\{\{aggregate_type\}\}[-.a-zA-Z0-9_]*$`)
 )
 
 // ValidateMapping checks the configured names independently of database metadata.
