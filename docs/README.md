@@ -12,6 +12,7 @@ This directory is the source of truth for CDCenter's supported behavior and desi
 | How does the reader resume and respond to keepalives? | [Logical replication stream](architecture.md#logical-replication-stream) |
 | Which messages does the adapter deliver? | [pgoutput decoding](architecture.md#pgoutput-decoding) |
 | Which PostgreSQL columns can I map? | [Compatible column types](configuration.md#outbox-column-types) and [mapping lifecycle](architecture.md#outbox-column-mapping) |
+| When are buffered rows released? | [Commit boundaries, limits and replay](architecture.md#transaction-buffering) |
 | What configuration is valid? | [Configuration](configuration.md) |
 | Which package owns a change? | [Project structure](architecture.md#project-structure) |
 | How will events reach Kafka? | [Proposed delivery design](architecture.md#replication-and-routing) |

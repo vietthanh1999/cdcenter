@@ -14,6 +14,8 @@
 
 **Keepalive** — A message from PostgreSQL that can request a status reply even when no outbox events are available. The reply reports confirmed progress.
 
+**Transaction batch** — All mapped outbox rows from one committed PostgreSQL transaction, in source order. The batch carries the transaction ID, commit time and end LSN.
+
 **Checkpoint** — The latest consecutive transaction boundary the relay can safely acknowledge to PostgreSQL.
 
 **Replay** — Redelivery of a previously recorded event with its original identity.
