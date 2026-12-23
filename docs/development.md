@@ -59,7 +59,11 @@ The [capture test](../tests/capture/postgres_test.go) starts `postgres:17-alpine
 | Update only the order, then delete both outbox rows | No additional events |
 | Commit a final marker | A separate batch containing only `CaptureMarker` |
 
-Reading starts after cleanup. The marker proves the reader passed the delete in the WAL stream. The test checks event IDs, transaction boundaries and unchanged confirmed slot progress. It stops at the domain event handler, before Kafka delivery.
+Reading starts after cleanup. The marker proves the reader passed the delete in the WAL stream. The test checks event IDs, transaction boundaries and unchanged confirmed slot progress. The committed pair is passed to a [recording sink](../tests/capture/sink_test.go) that completes both records inline. The test verifies each result against the source transaction and row index. Kafka is not required.
+
+## Sink contract tests
+
+Run `go test -race -count=1 ./internal/relay` without Docker. The [fake sink](../internal/relay/sink_test.go) holds completions until the test releases them. The suite checks out-of-order results, repeated event IDs, delivery failure, immediate rejection, cancellation and graceful close. These tests also run in `make check` without the race detector.
 
 ## PostgreSQL connection check
 

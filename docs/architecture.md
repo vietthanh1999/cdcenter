@@ -1,6 +1,6 @@
 # CDCenter architecture
 
-**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. Kafka delivery and delivery-based checkpoints remain on the [roadmap](../ROADMAP.md).
+**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract). Kafka delivery and delivery-based checkpoints remain on the [roadmap](../ROADMAP.md).
 
 ## Responsibilities
 
@@ -23,6 +23,7 @@ The current executable validates configuration and exits. The entry point constr
 | [internal/config](../internal/config) | Typed YAML settings, environment expansion and local validation |
 | [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput, maps columns and buffers rows until commit |
 | [internal/outbox](../internal/outbox) | Defines the application event, validates the envelope and parses optional headers |
+| [internal/relay](../internal/relay) | Defines the sink interface, submits committed batches and correlates delivery results |
 | [configs](../configs) | Example connector configuration shared with the tests |
 | [dev](../dev) | Local database initialization and the rollback check for [Compose](../compose.yaml) |
 | [examples/sql](../examples/sql) | Application SQL shared by the guide and the rollback check |
@@ -36,13 +37,12 @@ Introduce these packages as the corresponding behavior ships. Keep command parsi
 
 | Proposed package | Owns |
 | --- | --- |
-| `internal/relay` | Connector lifecycle, bounded queues, per-aggregate ordering, retries and shutdown |
 | `internal/encoding` | JSON and Avro encoders for a common event, independent of the Kafka producer |
 | `internal/schemaregistry` | External registry client, schema resolution and bounded cache for Avro |
 | `internal/sink/kafka` | Topic selection, record keys, headers, encoded values and delivery reports |
 | `internal/checkpoint` | Tracking which consecutive transactions have received all required delivery acknowledgments |
 
-The relay coordinates source and sink through small interfaces defined where they are used. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. Only the checkpoint tracker decides which position is safe to send back to PostgreSQL.
+Connector lifecycle, bounded queues, ordering, retries and shutdown coordination are planned for the relay. The relay defines the interfaces it consumes. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. Only the checkpoint tracker decides which position is safe to send back to PostgreSQL.
 
 ## PostgreSQL sessions
 
@@ -159,6 +159,22 @@ If the order was already paid, the update returns no row and the insert creates 
 ## Configuration rules
 
 See the [configuration reference](configuration.md) for supported fields and migration from the former table list.
+
+## Sink contract
+
+[relay.PublishBatch](../internal/relay/sink.go) takes a sink, a transaction reference, the committed events in source order and a result handler. The caller supplies the connector name, transaction ID and end LSN. Only the application event goes to the sink. The relay captures the source reference, zero-based row index and event ID in each completion callback.
+
+| Operation | Contract |
+| --- | --- |
+| `PublishEvent` | A nil return accepts one event. The sink must call its completion function exactly once with the final result, including failures. An immediate error rejects the event and produces no callback. |
+| `FlushEvents` | Wait for previously accepted callbacks to finish. Inspect each result for delivery failures even when the flush succeeds. |
+| `CloseSink` | Stop accepting events, drain outstanding work and release resources. Repeating a successful close is safe. |
+
+The caller serializes sink operations and keeps payloads and headers immutable until completion. Callbacks may run inline, concurrently or out of order. The result handler must be concurrency-safe. A canceled flush or close cannot establish delivery.
+
+For example, if a sink accepts two events and rejects the third, `PublishBatch` returns `2` and the error. Submission stops at that record. The first two callbacks are still required. Cancellation also stops further submissions. The caller must account for accepted records before retrying. A repeated application ID alone cannot distinguish separate delivery attempts.
+
+The [sink tests](../internal/relay/sink_test.go) exercise this contract without Kafka. A [recording sink](../tests/capture/sink_test.go) also receives committed events from the PostgreSQL capture test. Broker delivery, retries and checkpoint advancement remain separate work.
 
 ## Kafka contract
 

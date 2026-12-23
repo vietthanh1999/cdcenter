@@ -17,6 +17,7 @@ This directory is the source of truth for CDCenter's supported behavior and desi
 | How do committed rows become events? | [Domain events](architecture.md#domain-events) and [value rules](configuration.md#outbox-event-values) |
 | What configuration is valid? | [Configuration](configuration.md) |
 | Which package owns a change? | [Project structure](architecture.md#project-structure) |
+| How are deliveries associated with source records? | [Sink contract](architecture.md#sink-contract) |
 | How will events reach Kafka? | [Proposed delivery design](architecture.md#replication-and-routing) |
 | What do the domain terms mean? | [Glossary](GLOSSARY.md) |
 | What is scheduled? | [Roadmap](../ROADMAP.md) |
