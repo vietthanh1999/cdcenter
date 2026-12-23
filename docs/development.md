@@ -37,6 +37,7 @@ The [documentation workflow](../.github/workflows/docs.yml) also runs `make docs
 | Command | Purpose |
 | --- | --- |
 | `make check` | Run the six Go job steps, including the documentation tests. |
+| `make codegraph` | Build or refresh the optional local code index and show its status. |
 | `make lint` | Check [Go function names](../CONTRIBUTING.md#go-function-names) and run Staticcheck. |
 | `make fmt` | Format Go sources. |
 | `make race` | Run the Go race detector. |
@@ -46,6 +47,22 @@ The [documentation workflow](../.github/workflows/docs.yml) also runs `make docs
 | `make capture-check` | Verify committed outbox capture in a fresh PostgreSQL 17 Testcontainers instance with the race detector. |
 | `make dev-check` | Start the local stack and run the transaction checks. |
 | `make dev-down` | Stop the local stack while retaining volumes. |
+
+## CodeGraph
+
+[CodeGraph](https://github.com/colbymchenry/codegraph) provides local symbol search and call graphs. It is optional for contributors. The Go build and CI run independently of it.
+
+With the `codegraph` CLI on your PATH, run these commands at the repository root. The examples were tested with `@colbymchenry/codegraph` version `0.9.8`.
+
+```sh
+make codegraph
+codegraph query PublishEvent
+codegraph callers ResolveKey
+```
+
+The first run initializes `.codegraph/`. Run `make codegraph` again after a branch switch or pull to sync changes. Git ignores the local database and cache.
+
+For an MCP client, configure `codegraph serve --mcp` with this repository as its working directory. If the client already has CodeGraph in a parent workspace, pass the absolute repository root as `projectPath` to `codegraph_status` and `codegraph_context`. Check that the paths start in this checkout before using the results.
 
 ## Isolated outbox capture
 

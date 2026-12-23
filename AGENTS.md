@@ -7,3 +7,9 @@ Read [the documentation index](docs/README.md) and the affected guide before edi
 - Follow [the contribution guide](CONTRIBUTING.md). Run `make check` and the relevant integration checks. Describe any checks that could not run.
 - Follow the [Go function naming rule](CONTRIBUTING.md#go-function-names) for every function and method. Use the [naming guide](.agents/skills/go-function-naming/SKILL.md) when adding or renaming Go code.
 - [Repository skills](.agents/README.md) are optional references. CDConnector conventions and the user's instructions take precedence over upstream defaults.
+
+## CodeGraph
+
+Use CodeGraph for structural questions when available. Start with `codegraph_context`, use `codegraph_search` for named symbols and check `codegraph_callers` or `codegraph_impact` before changing shared APIs. Use text search for literal strings and comments.
+
+When working from a parent workspace, pass this repository’s absolute root as `projectPath` to keep results scoped to CDConnector. Run [`make codegraph`](docs/development.md#codegraph) from this repository after switching branches or when results are stale. Keep the index local.
