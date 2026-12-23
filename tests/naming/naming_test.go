@@ -20,14 +20,14 @@ var verbs = strings.Fields(`
  add apply begin build check clear close collect commit complete connect consume convert count create
  decode delete discard encode ensure execute expand expect fetch find flush format fuzz get handle
  has insert is list load map merge open parse process project publish read receive refresh
- release remove reset resolve retry return run save send set split start stop store test update
+ release remove reset resolve retry return run save send set split start stop store submit test update
  validate wait write
 `)
 
 var nouns = strings.Fields(`
  aggregate aggregates application architecture batch batches block buffer bytes capture ci cli
  column columns command commit config configuration connection connections connector connectors
- data database decoder domain dsn encoder error errors event events example examples failure field fields
+ data database decoder delivery domain dsn encoder error errors event events example examples failure field fields
  file files fixture frame frames handler header headers help history id ids insert inserts keepalive key keys
  limits links list logger logs lsn mapping mappings message messages metadata name names order
  outbox payload position producer progress publication publications record records relation reply result results row rows
@@ -123,7 +123,7 @@ func TestFunctionNames(t *testing.T) {
 }
 
 func TestNameRules(t *testing.T) {
-	for _, name := range []string{"ResolveEncoder", "OpenProducer", "completeEvent", "collectResult", "FlushEvents", "CloseSink", "ReadSlotPosition", "parseWALFrame", "getDSN", "runCLI", "TestCapture", "validateEvent"} {
+	for _, name := range []string{"SubmitTransaction", "WaitForDelivery", "ResolveEncoder", "OpenProducer", "completeEvent", "collectResult", "FlushEvents", "CloseSink", "ReadSlotPosition", "parseWALFrame", "getDSN", "runCLI", "TestCapture", "validateEvent"} {
 		if problem := checkName(name); problem != "" {
 			t.Errorf("%s: %s", name, problem)
 		}
