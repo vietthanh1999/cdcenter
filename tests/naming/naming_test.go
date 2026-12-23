@@ -25,14 +25,14 @@ var verbs = strings.Fields(`
 `)
 
 var nouns = strings.Fields(`
- aggregate aggregates application architecture batch batches block buffer bytes capture ci cli
+ aggregate aggregates application architecture batch batches block cache buffer bytes capture ci cli
  column columns command commit config configuration connection connections connector connectors
- data database decoder delivery domain dsn encoder error errors event events example examples failure field fields
+ data database decoder delivery domain dsn encoder endpoint error errors event events example examples failure field fields
  file files fixture frame frames handler header headers help history id ids insert inserts keepalive key keys
  limits links list logger logs lsn mapping mappings message messages metadata name names order
- outbox payload position producer progress publication publications record records relation reply result results row rows
+ outbox payload position producer progress publication publications record records registry relation reply result results row rows
  schema session sessions sink slot slots sql state status stream table test tests timestamp topic
- transaction transactions tuple validation value values version wal word words
+ transaction transactions tuple validation value values version wal word words writer
 `)
 
 var (
@@ -123,7 +123,7 @@ func TestFunctionNames(t *testing.T) {
 }
 
 func TestNameRules(t *testing.T) {
-	for _, name := range []string{"SubmitTransaction", "WaitForDelivery", "ResolveEncoder", "OpenProducer", "completeEvent", "collectResult", "FlushEvents", "CloseSink", "ReadSlotPosition", "parseWALFrame", "getDSN", "runCLI", "TestCapture", "validateEvent"} {
+	for _, name := range []string{"OpenRegistry", "ValidateEndpoint", "ResolveWriter", "TestRegistryCache", "SubmitTransaction", "WaitForDelivery", "ResolveEncoder", "OpenProducer", "completeEvent", "collectResult", "FlushEvents", "CloseSink", "ReadSlotPosition", "parseWALFrame", "getDSN", "runCLI", "TestCapture", "validateEvent"} {
 		if problem := checkName(name); problem != "" {
 			t.Errorf("%s: %s", name, problem)
 		}
