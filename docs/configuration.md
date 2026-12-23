@@ -39,6 +39,20 @@ Schema, table and column names use simple identifiers beginning with an ASCII le
 
 **Migration from the earlier draft.** Replace `source.tables` with a single `source.table`, add the `outbox` mappings, and replace table-based topic and primary-key routing. There is no direct CDC mode. Validation is local. The adapter checks publication scope and slot state on its SQL session. The CLI does not check database permissions or actual column compatibility.
 
+## Outbox column types
+
+The [stream adapter](architecture.md#outbox-column-mapping) checks these built-in PostgreSQL types when it receives relation metadata. The offline CLI checks names only. Match the exact spelling and case of each stored column name.
+
+| Logical fields | Accepted PostgreSQL types |
+| --- | --- |
+| ID and aggregate ID | `uuid`, `text`, `varchar`, `smallint`, `integer`, `bigint` |
+| Aggregate type and event type | `text`, `varchar` |
+| Event version | `smallint`, `integer`, `bigint` |
+| Payload and optional headers | `json`, `jsonb` |
+| Timestamp | `timestamptz` (timestamp with time zone) |
+
+For example, set `outbox.payload` to `body` when the table stores the JSON document in a column named `body`. Unmapped columns are ignored. If you configure `outbox.headers`, the column must exist even when a particular row has null headers. Omit the mapping to ignore headers entirely.
+
 ## Topic naming
 
 The project examples use `<domain>.<aggregate>.events.v<major>`. This is a convention for shared streams. Existing connectors may keep their own valid templates.
