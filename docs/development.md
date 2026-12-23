@@ -81,7 +81,7 @@ Reading starts after cleanup. The marker proves the reader passed the delete in 
 
 ## Sink contract tests
 
-Run `go test -race -count=1 ./internal/relay` without Docker. The [fake sink](../internal/relay/sink_test.go) holds completions until the test releases them. The suite checks out-of-order results, repeated event IDs, delivery failure, immediate rejection, cancellation and graceful close. These tests also run in `make check` without the race detector.
+Run `go test -race -count=1 ./internal/relay` without Docker. The [fake sink](../internal/relay/sink_test.go) holds completions until the test releases them. The [transaction tests](../internal/relay/delivery_test.go) cover delayed, duplicate and concurrent callbacks, independent attempts, partial rejection and waiting again after a deadline. These tests also run in `make check` without the race detector.
 
 ## PostgreSQL connection check
 
@@ -105,13 +105,13 @@ The [slot tests](../internal/source/postgres/slot_integration_test.go) create un
 
 ## Kafka producer check
 
-Run `make kafka-check` with Docker Compose. The [integration test](../internal/sink/kafka/producer_integration_test.go) creates a temporary topic with three partitions and sends `OrderPaid` and `OrderShipped` with different event IDs through a custom topic template. An independent consumer verifies that both records carry key `1001` and arrive in order on the same partition. The consumer also checks the JSON envelopes and verifies that only the first event has Kafka headers. The producer drains both callbacks on close. The test deletes its topic. Run `make dev-down` to stop the services.
+Run `make kafka-check` with Docker Compose. The [integration test](../internal/sink/kafka/producer_integration_test.go) creates a temporary topic with three partitions and sends `OrderPaid` and `OrderShipped` with different event IDs through a custom topic template. An independent consumer verifies that both records carry key `1001` and arrive in order on the same partition. The relay waits for broker callbacks before closing the producer and checks each transaction reference, row index and event ID. A second attempt sends the payment again, then encounters invalid JSON. The test verifies that the accepted payment reaches Kafka with its headers and the transaction still fails. The consumer checks all three envelopes and their headers. The test deletes its topic. Run `make dev-down` to stop the services.
 
 The target uses `127.0.0.1:29092` by default. Set `CDC_KAFKA_PORT` before starting Compose to change the host port. The example connector’s `kafka:9092` address is for the Compose network.
 
 Run `go test -count=1 ./internal/encoding ./internal/config` to compare default and explicit JSON against the [golden fixture](../internal/encoding/testdata/order-paid.json) and check offline format validation. The fixture covers a nested payload, an integer above 2⁵³, a version and a UTC timestamp.
 
-Run `go test -race -count=1 ./internal/routing ./internal/sink/kafka` without Docker to check custom templates, invalid routes, topic length limits, unreachable brokers, rejected events and canceled shutdown. The [PostgreSQL mapping test](../internal/source/postgres/events_integration_test.go) in `make postgres-check` also verifies that a renamed column preserves the original UTF-8 key bytes. The documentation tests resolve the example configuration with the same router and compare the topic with the guides and diagram.
+Run `go test -race -count=1 ./internal/routing ./internal/sink/kafka` without Docker to check custom templates, invalid routes, topic length limits, unreachable brokers, rejected events and canceled shutdown. The [producer tests](../internal/sink/kafka/producer_test.go) also inject a schema lookup error through the encoder and verify that it leaves the Kafka buffer empty. This test requires no registry. The [PostgreSQL mapping test](../internal/source/postgres/events_integration_test.go) in `make postgres-check` also verifies that a renamed column preserves the original UTF-8 key bytes. The documentation tests resolve the example configuration with the same router and compare the topic with the guides and diagram.
 
 ## Local PostgreSQL and Kafka
 

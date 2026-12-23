@@ -22,6 +22,8 @@
 
 **Delivery result** — The final success or failure of one accepted event. Its connector, transaction ID, end LSN and row index identify the source record independently of the application event ID.
 
+**Transaction delivery** — The outcome of one attempt to publish a committed batch. Success requires acceptance and successful delivery of every event in that attempt. An acknowledgment alone does not advance the PostgreSQL checkpoint.
+
 **Checkpoint** — The latest consecutive transaction boundary the relay can safely acknowledge to PostgreSQL.
 
 **Replay** — Redelivery of a previously recorded event with its original identity.
