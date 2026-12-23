@@ -13,7 +13,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/kmsg"
 
-	"github.com/vietthanh1999/cdcenter/internal/outbox"
+	"github.com/vietthanh1999/cdconnector/internal/outbox"
 )
 
 func TestProducerDelivery(t *testing.T) {
@@ -23,7 +23,7 @@ func TestProducerDelivery(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	domain := fmt.Sprintf("cdcenter%d", time.Now().UnixNano())
+	domain := fmt.Sprintf("cdconnector%d", time.Now().UnixNano())
 	topic := domain + ".order.events.v1"
 	consumer, err := kgo.NewClient(kgo.SeedBrokers(broker), kgo.ConsumeTopics(topic), kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()))
 	if err != nil {

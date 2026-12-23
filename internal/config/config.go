@@ -1,4 +1,4 @@
-// Package config loads CDCenter connector and metrics settings.
+// Package config loads CDConnector connector and metrics settings.
 package config
 
 import "time"

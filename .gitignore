@@ -1,5 +1,5 @@
 /doc.md
-/cdcenter-doc.zip
+/*-doc.zip
 .DS_Store
 
 # Local output of go build ./cmd/cdc

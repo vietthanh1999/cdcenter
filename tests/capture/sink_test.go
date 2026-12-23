@@ -8,9 +8,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/vietthanh1999/cdcenter/internal/outbox"
-	"github.com/vietthanh1999/cdcenter/internal/relay"
-	"github.com/vietthanh1999/cdcenter/internal/source/postgres"
+	"github.com/vietthanh1999/cdconnector/internal/outbox"
+	"github.com/vietthanh1999/cdconnector/internal/relay"
+	"github.com/vietthanh1999/cdconnector/internal/source/postgres"
 )
 
 // recordingSink completes inline so the capture test needs no Kafka broker.

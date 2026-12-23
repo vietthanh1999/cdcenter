@@ -1,6 +1,6 @@
 ---
 name: go-function-naming
-description: Apply CDCenter's verb and noun convention when writing, renaming or reviewing Go functions, methods, interface methods and named closures, including tests.
+description: Apply CDConnector's verb and noun convention when writing, renaming or reviewing Go functions, methods, interface methods and named closures, including tests.
 ---
 
 # Name Go functions and methods

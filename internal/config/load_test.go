@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vietthanh1999/cdcenter/internal/config"
+	"github.com/vietthanh1999/cdconnector/internal/config"
 )
 
 func writeConfig(t *testing.T, text string) string {
@@ -89,7 +89,7 @@ func TestLoadErrors(t *testing.T) {
 		{"syntax", "connectors: [private-value", "malformed YAML"},
 		{"wrong root", "- private-value", "mapping"},
 		{"multiple documents", "{}\n---\n{}", "single YAML document"},
-		{"missing variable", "connectors: \n  - name: ${CDCENTER_UNSET_TEST_VAR_32DA}", "CDCENTER_UNSET_TEST_VAR_32DA is not set"},
+		{"missing variable", "connectors: \n  - name: ${CDCONNECTOR_UNSET_TEST_VAR_32DA}", "CDCONNECTOR_UNSET_TEST_VAR_32DA is not set"},
 		{"invalid type", "metrics:\n  port: ${TEST_SECRET}", "field types"},
 		{"duplicate key", "metrics: {}\nmetrics: {}", "duplicate keys"},
 	} {

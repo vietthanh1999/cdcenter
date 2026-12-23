@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/vietthanh1999/cdcenter/internal/app"
+	"github.com/vietthanh1999/cdconnector/internal/app"
 )
 
 func buildRunCommand(logger *slog.Logger) *cobra.Command {

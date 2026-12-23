@@ -1,18 +1,18 @@
 <h1 align="center">
-  <img src="docs/brand/cdcenter.png" width="305" alt="CDCenter">
+  <img src="docs/brand/cdconnector.png" width="360" alt="CDConnector">
 </h1>
 
-<p align="center">A transactional outbox relay for PostgreSQL and Apache Kafka, written in Go.</p>
+<p align="center">Transactional outbox CDC for PostgreSQL and Kafka</p>
 
 <p align="center">
   <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.24%2B-007d9c?logo=go&amp;logoColor=white" alt="Go 1.24+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-2563eb" alt="Apache 2.0 license"></a>
-  <a href="https://github.com/vietthanh1999/cdcenter/issues"><img src="https://img.shields.io/github/issues/vietthanh1999/cdcenter" alt="Open issues"></a>
+  <a href="https://github.com/vietthanh1999/cdconnector/issues"><img src="https://img.shields.io/github/issues/vietthanh1999/cdconnector" alt="Open issues"></a>
 </p>
 
 [Quick start](#quick-start) · [How it works](#how-it-works) · [Kafka contract](#kafka-contract) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
 
-CDCenter is designed to deliver business events from a PostgreSQL outbox to Kafka. The application writes the business change and its event in one transaction. CDCenter reads committed outbox inserts through logical replication, so a failed transaction produces no event.
+CDConnector is a Go relay designed to deliver business events from a PostgreSQL outbox to Apache Kafka. The application writes the business change and its event in one transaction. CDConnector reads committed outbox inserts through logical replication, so a failed transaction produces no event.
 
 > [!IMPORTANT]
 > **Early development.** The CLI validates configuration offline and exits. The PostgreSQL adapter [builds committed events](docs/architecture.md#domain-events). The relay can submit them to a [sink](docs/architecture.md#sink-contract) and track individual results. The [Kafka producer](docs/architecture.md#kafka-producer) routes events by [aggregate type](docs/configuration.md#topic-naming). Automatic key selection, encoding and end-to-end streaming are [planned](ROADMAP.md).
@@ -57,11 +57,11 @@ The final command stops the services and keeps their data volumes.
 
 The planned delivery path follows a payment for order `1001`.
 
-![PostgreSQL commits OrderPaid, CDCenter routes the event to Kafka as JSON or Avro, and delivery acknowledgments determine the safe WAL position](docs/images/outbox-relay.svg)
+![PostgreSQL commits OrderPaid, CDConnector routes the event to Kafka as JSON or Avro, and delivery acknowledgments determine the safe WAL position](docs/images/outbox-relay.svg)
 
 1. **Commit.** The order service marks the order as paid and inserts an `OrderPaid` event in the same PostgreSQL transaction.
-2. **Relay.** CDCenter reads the committed outbox insert, routes it by aggregate type and uses the order ID as the Kafka key.
-3. **Acknowledge.** CDCenter advances its [checkpoint](docs/architecture.md#checkpoints-and-recovery) only after Kafka acknowledges every event through that transaction. A restart can redeliver events, so consumers should deduplicate by `event_id`.
+2. **Relay.** CDConnector reads the committed outbox insert, routes it by aggregate type and uses the order ID as the Kafka key.
+3. **Acknowledge.** CDConnector advances its [checkpoint](docs/architecture.md#checkpoints-and-recovery) only after Kafka acknowledges every event through that transaction. A restart can redeliver events, so consumers should deduplicate by `event_id`.
 
 ## Kafka contract
 
@@ -88,7 +88,7 @@ The [example connector](configs/example.yaml) uses the topic template `commerce.
 
 ## Contributing
 
-Run `make check` before opening a pull request. See the [contribution guide](CONTRIBUTING.md) and [open issues](https://github.com/vietthanh1999/cdcenter/issues) for ways to help.
+Run `make check` before opening a pull request. See the [contribution guide](CONTRIBUTING.md) and [open issues](https://github.com/vietthanh1999/cdconnector/issues) for ways to help.
 
 ## License
 

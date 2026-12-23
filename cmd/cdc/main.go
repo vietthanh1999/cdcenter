@@ -1,4 +1,4 @@
-// Command cdc is the entry point for CDCenter.
+// Command cdc is the entry point for CDConnector.
 package main
 
 import (
@@ -6,8 +6,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/vietthanh1999/cdcenter/internal/cli"
-	"github.com/vietthanh1999/cdcenter/internal/observability"
+	"github.com/vietthanh1999/cdconnector/internal/cli"
+	"github.com/vietthanh1999/cdconnector/internal/observability"
 )
 
 func main() {

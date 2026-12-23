@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vietthanh1999/cdcenter/internal/routing"
+	"github.com/vietthanh1999/cdconnector/internal/routing"
 )
 
 // ValidateConfig checks the expanded configuration without contacting external services.

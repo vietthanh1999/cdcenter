@@ -9,10 +9,10 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kgo"
 
-	"github.com/vietthanh1999/cdcenter/internal/config"
-	"github.com/vietthanh1999/cdcenter/internal/outbox"
-	"github.com/vietthanh1999/cdcenter/internal/relay"
-	"github.com/vietthanh1999/cdcenter/internal/routing"
+	"github.com/vietthanh1999/cdconnector/internal/config"
+	"github.com/vietthanh1999/cdconnector/internal/outbox"
+	"github.com/vietthanh1999/cdconnector/internal/relay"
+	"github.com/vietthanh1999/cdconnector/internal/routing"
 )
 
 // Record contains the key and value supplied by the caller.

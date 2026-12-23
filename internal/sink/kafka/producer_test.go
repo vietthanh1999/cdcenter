@@ -10,8 +10,8 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kgo"
 
-	"github.com/vietthanh1999/cdcenter/internal/config"
-	"github.com/vietthanh1999/cdcenter/internal/outbox"
+	"github.com/vietthanh1999/cdconnector/internal/config"
+	"github.com/vietthanh1999/cdconnector/internal/outbox"
 )
 
 func buildConfig(addr string) config.Sink {

@@ -1,4 +1,4 @@
-// Package cli implements the CDCenter command-line interface.
+// Package cli implements the CDConnector command-line interface.
 package cli
 
 import (
@@ -12,7 +12,7 @@ func BuildRootCommand(logger *slog.Logger) *cobra.Command {
 	run := buildRunCommand(logger)
 	root := &cobra.Command{
 		Use:           "cdc",
-		Short:         "CDCenter transactional outbox relay for PostgreSQL and Kafka",
+		Short:         "CDConnector transactional outbox relay for PostgreSQL and Kafka",
 		Example:       run.Example,
 		SilenceErrors: true,
 		SilenceUsage:  true,

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vietthanh1999/cdcenter/internal/cli"
+	"github.com/vietthanh1999/cdconnector/internal/cli"
 )
 
 func TestHelp(t *testing.T) {

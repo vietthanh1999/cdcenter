@@ -12,7 +12,7 @@ body:
   - type: textarea
     id: outcome
     attributes:
-      label: What should CDCenter do?
+      label: What should CDConnector do?
       description: Include an example that would demonstrate success.
     validations:
       required: true

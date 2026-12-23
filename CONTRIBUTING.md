@@ -1,6 +1,6 @@
-# Contributing to CDCenter
+# Contributing to CDConnector
 
-CDCenter is in early development. Contributions can include a reproducible failure scenario, a correction to the [architecture](docs/architecture.md), or work on an [open issue](https://github.com/vietthanh1999/cdcenter/issues).
+CDConnector is in early development. Contributions can include a reproducible failure scenario, a correction to the [architecture](docs/architecture.md), or work on an [open issue](https://github.com/vietthanh1999/cdconnector/issues).
 
 ## Documentation and code
 

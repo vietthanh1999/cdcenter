@@ -11,8 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/vietthanh1999/cdcenter/internal/config"
-	"github.com/vietthanh1999/cdcenter/internal/outbox"
+	"github.com/vietthanh1999/cdconnector/internal/config"
+	"github.com/vietthanh1999/cdconnector/internal/outbox"
 )
 
 func TestReadEventsMappings(t *testing.T) {
