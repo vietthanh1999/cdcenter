@@ -21,7 +21,7 @@ The current executable validates configuration and exits. The entry point constr
 | [internal/app](../internal/app) | Startup checks and reporting successful validation after the entire file passes |
 | [internal/observability](../internal/observability) | JSON logger construction with an injected writer |
 | [internal/config](../internal/config) | Typed YAML settings, environment expansion and local validation |
-| [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, and reads raw pgoutput frames |
+| [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, and decodes pgoutput transaction boundaries and outbox inserts |
 | [configs](../configs) | Example connector configuration shared with the tests |
 | [dev](../dev) | Local database initialization and the rollback check for [Compose](../compose.yaml) |
 | [examples/sql](../examples/sql) | Application SQL shared by the guide and the rollback check |
@@ -88,11 +88,28 @@ Both operations read [pg_replication_slots](https://www.postgresql.org/docs/17/v
 
 [Connections.ReadStream](../internal/source/postgres/stream.go) reads one existing slot and one publication on the dedicated replication session. Before starting, verify the insert-only publication and provision the slot if this is the first deployment. The reader calls `SlotPosition` and starts [logical replication](https://www.postgresql.org/docs/17/protocol-replication.html) at the saved `confirmed_flush_lsn`. A missing or incompatible slot stops startup.
 
-The reader requests `pgoutput` protocol version 1. It passes each WAL frame to a synchronous handler in receive order. The handler owns the copied payload and must return promptly and honor cancellation. While it runs, the reader cannot process another frame or answer a keepalive. A frame is only part of the replication protocol. [Event decoding](https://github.com/vietthanh1999/cdcenter/issues/12) and transaction assembly are separate stages.
+The reader requests `pgoutput` protocol version 1. It passes each WAL frame to a synchronous handler in receive order. The handler owns the copied payload and must return promptly and honor cancellation. While it runs, the reader cannot process another frame or answer a keepalive. The [decoder](#pgoutput-decoding) consumes these frames in order. Transaction buffering is a separate planned stage.
 
 When PostgreSQL requests a keepalive reply, the reader reports the initial confirmed position for write, flush and apply. The server WAL end and received data can be ahead of that position. Neither receipt nor a successful handler call advances the checkpoint. [Delivery-based feedback](https://github.com/vietthanh1999/cdcenter/issues/26) is planned. Until then, expect replay on restart and monitor retained WAL.
 
 Cancellation interrupts network I/O. Handler failures, malformed frames and server errors stop the reader. Once streaming starts, exit closes the replication session to release the slot. The caller still closes the connection pair and opens a fresh pair before retrying.
+
+## pgoutput decoding
+
+[Connections.ReadOutbox](../internal/source/postgres/decoder.go) wraps the raw reader with a decoder scoped to one stream and one schema-qualified table. It passes [protocol v1 messages](https://www.postgresql.org/docs/17/protocol-logicalrep-message-formats.html) to a synchronous handler in wire order.
+
+| Message | Handler input |
+| --- | --- |
+| `BEGIN` | Transaction ID, final LSN and commit timestamp. Opens a transaction. |
+| `RELATION` | Ordered column metadata for the configured table. A new definition replaces the previous one for that relation ID. |
+| `INSERT` | The matching relation ID and ordered tuple fields, including SQL nulls. Each insert is provisional until commit. |
+| `COMMIT` | Commit LSN, transaction end LSN and commit timestamp. The end LSN identifies the boundary for future checkpointing. |
+
+Relation metadata survives transaction boundaries within a stream. The decoder skips unrelated tables, updates, deletes, truncations, type declarations and origin metadata. A transaction can therefore produce boundaries with no matching inserts.
+
+The adapter checks lengths and field tags before parsing. Unknown relation IDs on inserts, inconsistent column counts, invalid transaction boundaries and malformed messages stop the reader. Discard any incomplete transaction on exit. Neither decoding nor observing a commit advances slot progress.
+
+[Column mapping](https://github.com/vietthanh1999/cdcenter/issues/13), [transaction buffering](https://github.com/vietthanh1999/cdcenter/issues/14) and [domain event construction](https://github.com/vietthanh1999/cdcenter/issues/15) remain planned.
 
 ## Atomic write
 

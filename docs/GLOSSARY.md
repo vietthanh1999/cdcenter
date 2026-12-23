@@ -10,6 +10,8 @@
 
 **Logical replication slot** — A named PostgreSQL resource that tracks a consumer’s progress and retains required WAL within server limits. Slot names are unique across a cluster.
 
+**Relation** — A PostgreSQL table identified in the replication stream by an ID. Its metadata describes the schema, table name and ordered columns used to interpret a row.
+
 **Keepalive** — A message from PostgreSQL that can request a status reply even when no outbox events are available. The reply reports confirmed progress.
 
 **Checkpoint** — The latest consecutive transaction boundary the relay can safely acknowledge to PostgreSQL.
