@@ -26,6 +26,7 @@ The current executable validates configuration and exits. The entry point constr
 | [configs](../configs) | Example connector configuration shared with the tests |
 | [dev](../dev) | Local database initialization and the rollback check for [Compose](../compose.yaml) |
 | [examples/sql](../examples/sql) | Application SQL shared by the guide and the rollback check |
+| [tests/capture](../tests/capture) | Exercises the PostgreSQL adapter from committed writes through domain events in an isolated Testcontainers database |
 | [tests/docs](../tests/docs) | Cross-package checks for published documentation |
 
 ### Planned relay packages
@@ -145,6 +146,8 @@ The handler owns the released batch and must honor cancellation. A handler error
 - Keep the transaction ID and end LSN on the internal batch for future delivery tracking. The event contains no WAL coordinates or source table metadata.
 
 Every row must pass the [value checks](configuration.md#outbox-event-values) before the handler receives the batch. A failure stops the stream and identifies the row number and logical field without including row contents. No part of the failed batch reaches the handler. The slot stays at its confirmed position. Investigate the source event before retrying, since replay can encounter the same invalid value.
+
+The [isolated capture test](development.md#isolated-outbox-capture) verifies the path through the event handler, including the case where cleanup removes committed rows before the reader starts.
 
 ## Atomic write
 

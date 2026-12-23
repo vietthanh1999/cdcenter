@@ -34,7 +34,15 @@ Configuration validated. Connectors: 1. Streaming is not available yet.
 
 ### Try the outbox locally
 
-With Make and Docker Compose installed, run the [local checks](docs/development.md#postgresql-connection-check).
+With Make and Docker running, verify [PostgreSQL outbox capture](docs/development.md#isolated-outbox-capture) in a disposable database.
+
+```sh
+make capture-check
+```
+
+The test reads two committed events in order, even after their outbox rows are deleted. It also checks that rollbacks, order-only updates and cleanup produce no events. Testcontainers removes the database when the test finishes.
+
+For the [adapter tests](docs/development.md#postgresql-connection-check) and local Kafka connectivity check, use Docker Compose.
 
 ```sh
 make postgres-check
@@ -42,7 +50,7 @@ make dev-check
 make dev-down
 ```
 
-These checks exercise PostgreSQL publication setup, slot recovery, stream reads, ordered insert decoding, column mapping changes, transaction replay, event validation, keepalive replies, Kafka connectivity, and the [payment transaction](examples/sql/pay-order.sql) including retry and rollback. The final command stops the services and keeps their data volumes.
+The final command stops the services and keeps their data volumes.
 
 ## How it works
 

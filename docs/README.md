@@ -6,6 +6,7 @@ This directory is the source of truth for CDCenter's supported behavior and desi
 | --- | --- |
 | What can I run today? | [Development and CLI](development.md) |
 | How do I reproduce CI? | [CI steps and pinned tools](development.md#continuous-integration) |
+| How do I verify outbox capture in a fresh database? | [Isolated outbox capture](development.md#isolated-outbox-capture) |
 | How do I test SQL and replication connections? | [PostgreSQL connection check](development.md#postgresql-connection-check) |
 | Which publications are compatible? | [Outbox publication](architecture.md#outbox-publication) |
 | How do I provision a slot or resume safely? | [Logical replication slot](architecture.md#logical-replication-slot) |
