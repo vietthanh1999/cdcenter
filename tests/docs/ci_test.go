@@ -23,17 +23,17 @@ func TestDocumentedCI(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, target := range []string{"postgres-check", "capture-check"} {
+	for target, job := range map[string]string{"postgres-check": "postgres", "capture-check": "postgres", "kafka-check": "kafka"} {
 		command := "make " + target
 		found := false
-		for _, step := range workflow.Jobs["postgres"].Steps {
+		for _, step := range workflow.Jobs[job].Steps {
 			if step.Run == command {
 				found = true
 				break
 			}
 		}
 		if !found || !strings.Contains(guide, "| `"+command+"` |") || !strings.Contains(makefile, "\n"+target+":") {
-			t.Errorf("keep %s in sync across the PostgreSQL job, Makefile and development guide", command)
+			t.Errorf("keep %s in sync across the %s job, Makefile and development guide", command, job)
 		}
 	}
 

@@ -19,7 +19,7 @@ On success, stderr receives one JSON record per connector with time, level, mess
 
 ## Continuous integration
 
-The [CI workflow](../.github/workflows/ci.yml) runs on branch pushes and pull requests. Reproduce the Go job with `make check` and the PostgreSQL job with `make postgres-check` followed by `make capture-check` from the repository root. CI uses Go `1.24.6` from [.go-version](../.go-version) and Staticcheck `v0.6.1` from the [Makefile](../Makefile). The first lint run downloads the pinned tool into the Go module cache. No global linter installation is required.
+The [CI workflow](../.github/workflows/ci.yml) runs on branch pushes and pull requests. Reproduce the Go job with `make check` and the PostgreSQL job with `make postgres-check` followed by `make capture-check` from the repository root. Run `make kafka-check` for the Kafka job. CI uses Go `1.24.6` from [.go-version](../.go-version) and Staticcheck `v0.6.1` from the [Makefile](../Makefile). The first lint run downloads the pinned tool into the Go module cache. No global linter installation is required.
 
 | CI step | Local command |
 | --- | --- |
@@ -41,6 +41,7 @@ The [documentation workflow](../.github/workflows/docs.yml) also runs `make docs
 | `make fmt` | Format Go sources. |
 | `make race` | Run the Go race detector. |
 | `make docs-check` | Run documentation tests without cached results. |
+| `make kafka-check` | Start Kafka and verify producer delivery with the race detector. |
 | `make postgres-check` | Start PostgreSQL and test SQL, replication connections, outbox publications, logical slots, streaming and pgoutput decoding with the race detector. |
 | `make capture-check` | Verify committed outbox capture in a fresh PostgreSQL 17 Testcontainers instance with the race detector. |
 | `make dev-check` | Start the local stack and run the transaction checks. |
@@ -84,6 +85,14 @@ The [event integration test](../internal/source/postgres/events_integration_test
 The [transaction test](../internal/source/postgres/transaction_integration_test.go) writes two inserts in one commit. A one-row limit interrupts the first attempt without releasing rows. A fresh connection with a two-row limit then receives the complete batch in source order. Both attempts leave the slot position unchanged. [Unit tests](../internal/source/postgres/transaction_test.go) check byte limits, incomplete transactions and batch ownership.
 
 The [slot tests](../internal/source/postgres/slot_integration_test.go) create uniquely named slots on the same fixture. They advance a test slot, generate additional WAL, reopen the slot through a new connection and compare the saved position. They also check physical slot conflicts and a live replication consumer. Only the test harness advances and drops its own slots. The [unit tests](../internal/source/postgres/slot_test.go) cover invalidation and unsafe WAL states without forcing WAL loss on a running server.
+
+## Kafka producer check
+
+Run `make kafka-check` with Docker Compose. The [integration test](../internal/sink/kafka/producer_integration_test.go) creates a temporary single-partition topic, sends a prepared record and drains the producer on close. It verifies one successful callback and reads the supplied key and value through an independent consumer. The test deletes its topic. Run `make dev-down` to stop the services.
+
+The target uses `127.0.0.1:29092` by default. Set `CDC_KAFKA_PORT` before starting Compose to change the host port. The example connector’s `kafka:9092` address is for the Compose network.
+
+Run `go test -race -count=1 ./internal/sink/kafka` without Docker to check unreachable brokers, rejected events and canceled shutdown.
 
 ## Local PostgreSQL and Kafka
 

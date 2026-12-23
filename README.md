@@ -15,7 +15,7 @@
 CDCenter is designed to deliver business events from a PostgreSQL outbox to Kafka. The application writes the business change and its event in one transaction. CDCenter reads committed outbox inserts through logical replication, so a failed transaction produces no event.
 
 > [!IMPORTANT]
-> **Early development.** The CLI validates configuration offline and exits. The PostgreSQL adapter [builds committed events](docs/architecture.md#domain-events). The relay can submit them to a [sink](docs/architecture.md#sink-contract) and track individual results. The Kafka producer is [planned](ROADMAP.md).
+> **Early development.** The CLI validates configuration offline and exits. The PostgreSQL adapter [builds committed events](docs/architecture.md#domain-events). The relay can submit them to a [sink](docs/architecture.md#sink-contract) and track individual results. The [Kafka producer](docs/architecture.md#kafka-producer) delivers prepared records. Automatic routing, encoding and end-to-end streaming are [planned](ROADMAP.md).
 
 ## Quick start
 
@@ -42,10 +42,11 @@ make capture-check
 
 The test reads two committed events in order, even after their outbox rows are deleted. It also checks that rollbacks, order-only updates and cleanup produce no events. An in-memory sink verifies the delivery results without a broker. Testcontainers removes the database when the test finishes.
 
-For the [adapter tests](docs/development.md#postgresql-connection-check) and local Kafka connectivity check, use Docker Compose.
+Use Docker Compose to test the [PostgreSQL adapter](docs/development.md#postgresql-connection-check), [Kafka producer](docs/development.md#kafka-producer-check) and local outbox transaction independently.
 
 ```sh
 make postgres-check
+make kafka-check
 make dev-check
 make dev-down
 ```

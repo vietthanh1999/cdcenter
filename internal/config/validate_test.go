@@ -31,7 +31,7 @@ func TestValidateExample(t *testing.T) {
 	second.Sink.TopicTemplate = "billing.{{aggregate_type}}"
 	second.Source.Slot = "second_slot"
 	second.Pipeline = config.Pipeline{Workers: 1, BufferSize: 1}
-	second.Sink.Producer.BatchSize = 1
+	second.Sink.Producer.BatchSize = 512
 	second.Sink.Producer.Linger = 0
 	cfg.Connectors = append(cfg.Connectors, second)
 	for _, metrics := range []config.Metrics{{}, {Enabled: true, Port: 1}, {Enabled: true, Port: 65535}} {
@@ -72,7 +72,10 @@ func TestValidateConnector(t *testing.T) {
 		{"sink.brokers[0]", func(c *config.Connector) { c.Sink.Brokers[0] = " " }},
 		{"sink.topic_template", func(c *config.Connector) { c.Sink.TopicTemplate = "" }},
 		{"sink.partition_key", func(c *config.Connector) { c.Sink.PartitionKey = " " }},
-		{"sink.producer.batch_size", func(c *config.Connector) { c.Sink.Producer.BatchSize = 0 }},
+		{"sink.producer.batch_size", func(c *config.Connector) { c.Sink.Producer.BatchSize = 511 }},
+		{"sink.producer.batch_size", func(c *config.Connector) { c.Sink.Producer.BatchSize = (100 << 20) + 1 }},
+		{"sink.producer.compression", func(c *config.Connector) { c.Sink.Producer.Compression = "unknown" }},
+		{"sink.producer.linger", func(c *config.Connector) { c.Sink.Producer.Linger = time.Minute + 1 }},
 		{"sink.producer.linger", func(c *config.Connector) { c.Sink.Producer.Linger = -time.Millisecond }},
 		{"sink.producer.acks", func(c *config.Connector) { c.Sink.Producer.Acks = "" }},
 		{"delivery.guarantee", func(c *config.Connector) { c.Delivery.Guarantee = "exactly_once" }},
