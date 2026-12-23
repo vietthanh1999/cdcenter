@@ -15,6 +15,7 @@ import (
 
 	"github.com/vietthanh1999/cdcenter/internal/cli"
 	"github.com/vietthanh1999/cdcenter/internal/config"
+	"github.com/vietthanh1999/cdcenter/internal/outbox"
 )
 
 const root = "../.."
@@ -95,8 +96,18 @@ func TestConfigReference(t *testing.T) {
 
 func TestArchitecture(t *testing.T) {
 	const file = "docs/architecture.md"
-	if !json.Valid([]byte(block(t, file, "json"))) {
-		t.Error("invalid Kafka JSON example")
+	example := block(t, file, "json")
+	var event outbox.Event
+	decoder := json.NewDecoder(strings.NewReader(example))
+	decoder.DisallowUnknownFields()
+	if !json.Valid([]byte(example)) {
+		t.Fatal("invalid Kafka JSON example")
+	}
+	if err := decoder.Decode(&event); err != nil {
+		t.Fatalf("Kafka example differs from the event model: %v", err)
+	}
+	if err := event.Validate(); err != nil {
+		t.Fatalf("invalid Kafka event: %v", err)
 	}
 	guide := read(t, file)
 	cmd := exec.Command("go", "list", "-f", "{{.Dir}}", "./cmd/...", "./internal/...")

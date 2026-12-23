@@ -15,7 +15,7 @@
 CDCenter is designed to deliver business events from a PostgreSQL outbox to Kafka. The application writes the business change and its event in one transaction. CDCenter reads committed outbox inserts through logical replication, so a failed transaction produces no event.
 
 > [!IMPORTANT]
-> **Early development.** The CLI validates configuration offline and exits. The PostgreSQL adapter manages [publications](docs/architecture.md#outbox-publication) and [replication slots](docs/architecture.md#logical-replication-slot). It [maps outbox columns by name](docs/architecture.md#outbox-column-mapping) and [releases ordered rows only after commit](docs/architecture.md#transaction-buffering). Domain event mapping and Kafka delivery are [planned](ROADMAP.md).
+> **Early development.** The CLI validates configuration offline and exits. The PostgreSQL adapter manages [publications](docs/architecture.md#outbox-publication) and [replication slots](docs/architecture.md#logical-replication-slot). It [maps outbox columns by name](docs/architecture.md#outbox-column-mapping) and [validates committed events](docs/architecture.md#domain-events) in source order. Kafka delivery is [planned](ROADMAP.md).
 
 ## Quick start
 
@@ -42,7 +42,7 @@ make dev-check
 make dev-down
 ```
 
-These checks exercise PostgreSQL publication setup, slot recovery, stream reads, ordered insert decoding, column mapping changes, transaction replay, keepalive replies, Kafka connectivity, and the [payment transaction](examples/sql/pay-order.sql) including retry and rollback. The final command stops the services and keeps their data volumes.
+These checks exercise PostgreSQL publication setup, slot recovery, stream reads, ordered insert decoding, column mapping changes, transaction replay, event validation, keepalive replies, Kafka connectivity, and the [payment transaction](examples/sql/pay-order.sql) including retry and rollback. The final command stops the services and keeps their data volumes.
 
 ## How it works
 
