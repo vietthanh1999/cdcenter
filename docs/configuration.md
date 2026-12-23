@@ -22,7 +22,7 @@ The CLI accepts one YAML mapping. Start with the [tested example](../configs/exa
 | `outbox.timestamp` | Event creation time column. |
 | `outbox.headers` | Optional column of Kafka headers. Omit when unused. |
 | `pipeline.workers` | Positive worker count. |
-| `pipeline.buffer_size` | Positive queue capacity in events. |
+| `pipeline.buffer_size` | Positive queue capacity in events. The adapter’s [per-transaction limits](architecture.md#transaction-buffering) are supplied in Go and have no YAML settings yet. |
 | `sink.type` | Use `kafka`. |
 | `sink.brokers` | Nonempty list of nonblank broker addresses. |
 | `sink.topic_template` | Exactly one `{{aggregate_type}}` token. Prefix and suffix may use ASCII letters, digits, dots, underscores and hyphens. |

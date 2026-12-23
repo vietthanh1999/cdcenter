@@ -1,6 +1,6 @@
 # CDCenter architecture
 
-**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The Go CLI currently loads and validates configuration. The replication, publishing and recovery stages below describe the [implementation plan](../ROADMAP.md).
+**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter can read [committed transaction batches](#transaction-buffering). Domain event construction, Kafka delivery and delivery-based checkpoints remain on the [roadmap](../ROADMAP.md).
 
 ## Responsibilities
 
@@ -21,7 +21,7 @@ The current executable validates configuration and exits. The entry point constr
 | [internal/app](../internal/app) | Startup checks and reporting successful validation after the entire file passes |
 | [internal/observability](../internal/observability) | JSON logger construction with an injected writer |
 | [internal/config](../internal/config) | Typed YAML settings, environment expansion and local validation |
-| [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput and maps outbox columns by name |
+| [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput, maps columns and buffers rows until commit |
 | [configs](../configs) | Example connector configuration shared with the tests |
 | [dev](../dev) | Local database initialization and the rollback check for [Compose](../compose.yaml) |
 | [examples/sql](../examples/sql) | Application SQL shared by the guide and the rollback check |
@@ -88,7 +88,7 @@ Both operations read [pg_replication_slots](https://www.postgresql.org/docs/17/v
 
 [Connections.ReadStream](../internal/source/postgres/stream.go) reads one existing slot and one publication on the dedicated replication session. Before starting, verify the insert-only publication and provision the slot if this is the first deployment. The reader calls `SlotPosition` and starts [logical replication](https://www.postgresql.org/docs/17/protocol-replication.html) at the saved `confirmed_flush_lsn`. A missing or incompatible slot stops startup.
 
-The reader requests `pgoutput` protocol version 1. It passes each WAL frame to a synchronous handler in receive order. The handler owns the copied payload and must return promptly and honor cancellation. While it runs, the reader cannot process another frame or answer a keepalive. The [decoder](#pgoutput-decoding) consumes these frames in order. Transaction buffering is a separate planned stage.
+The reader requests `pgoutput` protocol version 1. It passes each WAL frame to a synchronous handler in receive order. The handler owns the copied payload and must return promptly and honor cancellation. While it runs, the reader cannot process another frame or answer a keepalive. The [decoder](#pgoutput-decoding) consumes these frames in order. The [transaction reader](#transaction-buffering) groups mapped inserts by commit boundary.
 
 When PostgreSQL requests a keepalive reply, the reader reports the initial confirmed position for write, flush and apply. The server WAL end and received data can be ahead of that position. Neither receipt nor a successful handler call advances the checkpoint. [Delivery-based feedback](https://github.com/vietthanh1999/cdcenter/issues/26) is planned. Until then, expect replay on restart and monitor retained WAL.
 
@@ -119,7 +119,22 @@ The adapter checks lengths and field tags before parsing. Unknown relation IDs o
 
 Rows preserve PostgreSQL text-format bytes. An empty string remains distinct from SQL NULL. Omitted headers and null headers both produce a nil headers field. The adapter does not validate business values or publish rows.
 
-[Transaction buffering](https://github.com/vietthanh1999/cdcenter/issues/14) and [domain event construction](https://github.com/vietthanh1999/cdcenter/issues/15) remain planned.
+## Transaction buffering
+
+[Connections.ReadTransactions](../internal/source/postgres/transaction.go) is the adapter entry point for consumers that need committed rows. It keeps one pending transaction per protocol v1 stream. Lower-level readers expose provisional inserts for decoding and mapping.
+
+| Input | Result |
+| --- | --- |
+| `BEGIN` | Remember the transaction ID and expected commit position. |
+| Matching `INSERT` | Retain the mapped row in receive order. The handler receives nothing yet. |
+| Matching `COMMIT` | Pass the entire nonempty batch to the synchronous handler once, with the transaction ID, commit time and transaction end LSN. Skip transactions with no matching rows. |
+| Disconnect, cancellation or decoding failure before commit | Discard the pending batch. On reconnect, start from the slot’s confirmed position. |
+
+The caller supplies two positive limits in `TransactionLimits`. `MaxRows` bounds the number of retained rows, including rows with empty values. `MaxBytes` counts bytes across all eight mapped fields, including headers. Nulls contribute zero bytes. This byte count excludes Go allocation overhead, incoming replication frames and any batches retained by the handler.
+
+If the next row would exceed either limit, the reader returns `ErrTransactionLimit` and discards the entire pending batch. It never splits a transaction or spills it to disk. Resolve the capacity issue before reopening the stream. With sufficient limits and retained WAL, the whole transaction can be read again.
+
+The handler owns the released batch and must honor cancellation. A handler error stops the stream. Receiving a batch does not acknowledge delivery or advance the checkpoint. The end LSN is available for future delivery tracking. [Domain event construction](https://github.com/vietthanh1999/cdcenter/issues/15) remains planned.
 
 ## Atomic write
 
@@ -212,6 +227,8 @@ At-least-once delivery requires a valid slot and retained WAL from the agreed st
 At 50,000 incoming events per second and 30,000 deliveries per second, the backlog grows by 100,000 events in five seconds. The horizontal lines below show incoming and outgoing rates. The rising line shows cumulative pending events.
 
 ![Incoming and outgoing rates and backlog over time](images/backlog.svg)
+
+The [transaction limits](#transaction-buffering) apply to a single pending batch. The following queue and disk policies are planned.
 
 Bound queued events by count and bytes. Slow intake while maintaining replication heartbeats and safe feedback. Spool large transactions within a disk budget or stop safely. Monitor delivery failures, queue saturation, lag, retained WAL bytes, slot health and free disk space.
 
