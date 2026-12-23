@@ -13,6 +13,7 @@ This directory is the source of truth for CDCenter's supported behavior and desi
 | Which messages does the adapter deliver? | [pgoutput decoding](architecture.md#pgoutput-decoding) |
 | Which PostgreSQL columns can I map? | [Compatible column types](configuration.md#outbox-column-types) and [mapping lifecycle](architecture.md#outbox-column-mapping) |
 | When are buffered rows released? | [Commit boundaries, limits and replay](architecture.md#transaction-buffering) |
+| How do committed rows become events? | [Domain events](architecture.md#domain-events) and [value rules](configuration.md#outbox-event-values) |
 | What configuration is valid? | [Configuration](configuration.md) |
 | Which package owns a change? | [Project structure](architecture.md#project-structure) |
 | How will events reach Kafka? | [Proposed delivery design](architecture.md#replication-and-routing) |
@@ -37,4 +38,4 @@ The [CDCenter wordmark](brand/cdcenter.png) uses indigo lettering and an orange 
 
 Update the relevant guide and its test in the same pull request as the behavior change. A difference between the documented contract and observed behavior is a defect to resolve before release. Mark proposed behavior explicitly. Link to runnable fixtures instead of maintaining a second copy. When a decision changes, record the replacement and mark the previous decision as superseded.
 
-Run `make docs-check` to verify local Markdown links, package coverage, YAML field coverage, the example connector, CLI output, CI steps, pinned Go and Staticcheck versions, and JSON syntax. These checks cannot determine whether prose matches business intent. Review the affected scenarios and run `make dev-check` for changes to the local stack.
+Run `make docs-check` to verify local Markdown links, package coverage, YAML field coverage, the example connector, CLI output, CI steps, pinned Go and Staticcheck versions, and the Kafka JSON example against the event model. These checks cannot determine whether prose matches business intent. Review the affected scenarios and run `make dev-check` for changes to the local stack.

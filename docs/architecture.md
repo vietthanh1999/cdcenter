@@ -1,6 +1,6 @@
 # CDCenter architecture
 
-**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter can read [committed transaction batches](#transaction-buffering). Domain event construction, Kafka delivery and delivery-based checkpoints remain on the [roadmap](../ROADMAP.md).
+**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. Kafka delivery and delivery-based checkpoints remain on the [roadmap](../ROADMAP.md).
 
 ## Responsibilities
 
@@ -22,6 +22,7 @@ The current executable validates configuration and exits. The entry point constr
 | [internal/observability](../internal/observability) | JSON logger construction with an injected writer |
 | [internal/config](../internal/config) | Typed YAML settings, environment expansion and local validation |
 | [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput, maps columns and buffers rows until commit |
+| [internal/outbox](../internal/outbox) | Defines the application event, validates the envelope and parses optional headers |
 | [configs](../configs) | Example connector configuration shared with the tests |
 | [dev](../dev) | Local database initialization and the rollback check for [Compose](../compose.yaml) |
 | [examples/sql](../examples/sql) | Application SQL shared by the guide and the rollback check |
@@ -33,7 +34,6 @@ Introduce these packages as the corresponding behavior ships. Keep command parsi
 
 | Proposed package | Owns |
 | --- | --- |
-| `internal/outbox` | Converting mapped rows into application events and validating field values |
 | `internal/relay` | Connector lifecycle, bounded queues, per-aggregate ordering, retries and shutdown |
 | `internal/encoding` | JSON and Avro encoders for a common event, independent of the Kafka producer |
 | `internal/schemaregistry` | External registry client, schema resolution and bounded cache for Avro |
@@ -117,7 +117,7 @@ The adapter checks lengths and field tags before parsing. Unknown relation IDs o
 2. On `INSERT`, check the relation ID and tuple width. Copy only the configured field references into an `OutboxRow`. For example, moving `payload` from the sixth column to the second changes its cached position. The handler still reads `Payload`.
 3. Reuse the mapping across commits until PostgreSQL sends new metadata. Each new stream starts empty. An unknown relation ID, missing mapped column or incompatible type stops processing without advancing the slot. Correct the mapping or schema before resuming.
 
-Rows preserve PostgreSQL text-format bytes. An empty string remains distinct from SQL NULL. Omitted headers and null headers both produce a nil headers field. The adapter does not validate business values or publish rows.
+Rows preserve PostgreSQL text-format bytes. An empty string remains distinct from SQL NULL. Omitted headers and null headers both produce a nil headers field. This mapping step preserves the source values for [event validation](#domain-events) after commit.
 
 ## Transaction buffering
 
@@ -134,7 +134,17 @@ The caller supplies two positive limits in `TransactionLimits`. `MaxRows` bounds
 
 If the next row would exceed either limit, the reader returns `ErrTransactionLimit` and discards the entire pending batch. It never splits a transaction or spills it to disk. Resolve the capacity issue before reopening the stream. With sufficient limits and retained WAL, the whole transaction can be read again.
 
-The handler owns the released batch and must honor cancellation. A handler error stops the stream. Receiving a batch does not acknowledge delivery or advance the checkpoint. The end LSN is available for future delivery tracking. [Domain event construction](https://github.com/vietthanh1999/cdcenter/issues/15) remains planned.
+The handler owns the released batch and must honor cancellation. A handler error stops the stream. Receiving a batch does not acknowledge delivery or advance the checkpoint. The end LSN is available for future delivery tracking.
+
+## Domain events
+
+[Connections.ReadEvents](../internal/source/postgres/events.go) converts a committed transaction into one ordered batch of [application events](../internal/outbox/event.go). Both the example connector and custom mappings use the same logical fields.
+
+- Preserve the application ID and aggregate ID as strings, including leading zeros. Convert the application timestamp to UTC without substituting the database commit time.
+- Keep the JSON payload as raw bytes so nested data and large integers survive mapping. Carry optional headers separately from the event value.
+- Keep the transaction ID and end LSN on the internal batch for future delivery tracking. The event contains no WAL coordinates or source table metadata.
+
+Every row must pass the [value checks](configuration.md#outbox-event-values) before the handler receives the batch. A failure stops the stream and identifies the row number and logical field without including row contents. No part of the failed batch reaches the handler. The slot stays at its confirmed position. Investigate the source event before retrying, since replay can encounter the same invalid value.
 
 ## Atomic write
 

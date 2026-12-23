@@ -2,6 +2,8 @@
 
 **Outbox event** — A business event stored in the same transaction as the change that caused it. Its identity survives retries.
 
+**Domain event** — A validated application event built from a committed outbox row. The event carries the application ID, aggregate, type, version, occurrence time, payload and optional headers. Replication coordinates stay on the internal batch.
+
 **Aggregate** — The business entity whose events must stay in sequence. Order 1001 is an aggregate. Its payment and shipment are different events.
 
 **Connector** — One configured path from a PostgreSQL outbox to Kafka.

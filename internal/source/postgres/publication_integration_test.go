@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const outbox = "public.outbox_events"
+const fixtureOutboxTable = "public.outbox_events"
 
 func publicationSession(t *testing.T) (*Connections, string) {
 	t.Helper()
@@ -42,7 +42,7 @@ func publicationSession(t *testing.T) (*Connections, string) {
 func TestPublicationCreateAndReuse(t *testing.T) {
 	c, name := publicationSession(t)
 	ctx := t.Context()
-	if err := c.EnsurePublication(ctx, name, outbox); err != nil {
+	if err := c.EnsurePublication(ctx, name, fixtureOutboxTable); err != nil {
 		t.Fatal(err)
 	}
 	var oid uint32
@@ -57,7 +57,7 @@ func TestPublicationCreateAndReuse(t *testing.T) {
 	if _, err := c.sql.Exec(ctx, "SET ROLE pg_read_all_data"); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.EnsurePublication(ctx, name, outbox); err != nil {
+	if err := c.EnsurePublication(ctx, name, fixtureOutboxTable); err != nil {
 		t.Fatal(err)
 	}
 	var same bool
@@ -86,7 +86,7 @@ func TestPublicationRejectsIncompatibleScope(t *testing.T) {
 				t.Fatal(err)
 			}
 			for range 2 {
-				if err := c.EnsurePublication(ctx, name, outbox); !errors.Is(err, errIncompatiblePublication) {
+				if err := c.EnsurePublication(ctx, name, fixtureOutboxTable); !errors.Is(err, errIncompatiblePublication) {
 					t.Fatalf("expected unchanged incompatible publication, got %v", err)
 				}
 			}
@@ -103,7 +103,7 @@ func TestPublicationCreateErrors(t *testing.T) {
 	if _, err := c.sql.Exec(ctx, "SET ROLE pg_read_all_data"); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.EnsurePublication(ctx, name, outbox); err == nil || !strings.Contains(err.Error(), "42501") {
+	if err := c.EnsurePublication(ctx, name, fixtureOutboxTable); err == nil || !strings.Contains(err.Error(), "42501") {
 		t.Fatalf("expected insufficient privileges, got %v", err)
 	}
 	var exists bool

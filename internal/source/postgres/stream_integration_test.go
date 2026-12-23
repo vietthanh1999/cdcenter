@@ -18,7 +18,7 @@ func TestStreamCommittedOutbox(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	pub := "Order, team's " + slot
-	if err := c.EnsurePublication(ctx, pub, outbox); err != nil {
+	if err := c.EnsurePublication(ctx, pub, fixtureOutboxTable); err != nil {
 		t.Fatal(err)
 	}
 	defer func() {

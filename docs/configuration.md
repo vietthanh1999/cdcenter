@@ -53,6 +53,20 @@ The [stream adapter](architecture.md#outbox-column-mapping) checks these built-i
 
 For example, set `outbox.payload` to `body` when the table stores the JSON document in a column named `body`. Unmapped columns are ignored. If you configure `outbox.headers`, the column must exist even when a particular row has null headers. Omit the mapping to ignore headers entirely.
 
+## Outbox event values
+
+The [event reader](architecture.md#domain-events) validates values after commit. The offline CLI checks configuration only.
+
+| Field | Accepted value |
+| --- | --- |
+| ID, aggregate ID, aggregate type and event type | Nonblank UTF-8 text. Original spelling and whitespace are preserved. |
+| Event version | A positive signed 64-bit integer. |
+| Timestamp | A finite application timestamp, converted to UTC in years 1–9999. The Go zero time is rejected. |
+| Payload | A valid UTF-8 JSON value other than JSON null. SQL NULL and missing payloads are rejected. |
+| Headers | Omitted, SQL NULL or a JSON object with distinct nonblank keys and string values. A JSON null value cannot stand in for a string. |
+
+The reader validates the envelope and JSON syntax. Applications own the meaning and schema of each payload. For example, the reader does not infer required business fields from the name `OrderPaid`.
+
 ## Topic naming
 
 The project examples use `<domain>.<aggregate>.events.v<major>`. This is a convention for shared streams. Existing connectors may keep their own valid templates.

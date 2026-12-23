@@ -34,7 +34,7 @@ func TestReadOutboxTransaction(t *testing.T) {
 	done := errors.New("test transaction complete")
 	var sequence, events string
 	var final pglogrepl.LSN
-	err = c.ReadOutbox(ctx, slot, "order_outbox_pub", outbox, func(_ context.Context, msg pglogrepl.Message) error {
+	err = c.ReadOutbox(ctx, slot, "order_outbox_pub", fixtureOutboxTable, func(_ context.Context, msg pglogrepl.Message) error {
 		sequence += string(byte(msg.Type()))
 		switch m := msg.(type) {
 		case *pglogrepl.BeginMessage:
