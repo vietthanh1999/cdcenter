@@ -13,6 +13,7 @@ import (
 
 	"github.com/vietthanh1999/cdconnector/internal/config"
 	"github.com/vietthanh1999/cdconnector/internal/outbox"
+	"github.com/vietthanh1999/cdconnector/internal/routing"
 )
 
 func TestReadEventsMappings(t *testing.T) {
@@ -20,6 +21,10 @@ func TestReadEventsMappings(t *testing.T) {
 	custom := readPaidEvent(t, true)
 	if !reflect.DeepEqual(standard, custom) {
 		t.Fatalf("standard %+v, custom %+v", standard, custom)
+	}
+	key, err := routing.ResolveKey(custom.AggregateID)
+	if err != nil || string(key) != " ĐH-001001 " {
+		t.Fatalf("custom aggregate key = %q, %v", key, err)
 	}
 	if custom.ID != "b4a87327-647f-4a74-bfc1-8cb24f90fb24" || custom.EventType != "OrderPaid" ||
 		custom.OccurredAt.Format(time.RFC3339) != "2026-12-22T16:26:00Z" || custom.Headers["correlation_id"] != "checkout-42" {
@@ -71,7 +76,7 @@ func readPaidEvent(t *testing.T, custom bool) outbox.Event {
 		t.Fatal(err)
 	}
 	insert := "INSERT INTO " + table + " VALUES "
-	const paid = `('b4a87327-647f-4a74-bfc1-8cb24f90fb24','order','1001','OrderPaid',1,
+	const paid = `('b4a87327-647f-4a74-bfc1-8cb24f90fb24','order',' ĐH-001001 ','OrderPaid',1,
  '{"order_id":1001}','{"correlation_id":"checkout-42"}','2026-12-22 23:26:00+07')`
 	executeSQL(insert + paid)
 	// JSON null is syntactically valid in PostgreSQL but not an event payload.

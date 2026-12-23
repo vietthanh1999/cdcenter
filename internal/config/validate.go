@@ -67,10 +67,7 @@ func (c Connector) validateConnector() error {
 	if _, err := routing.ParseTopicTemplate(c.Sink.TopicTemplate); err != nil {
 		return err
 	}
-	switch {
-	case c.Sink.PartitionKey != "aggregate_id":
-		return errors.New("sink.partition_key: must be aggregate_id")
-	case c.Delivery.Guarantee != "at_least_once":
+	if c.Delivery.Guarantee != "at_least_once" {
 		return errors.New("delivery.guarantee: must be at_least_once")
 	}
 	return nil
@@ -118,13 +115,15 @@ func (o Outbox) ValidateMapping() error {
 	return nil
 }
 
-// ValidateProducer checks the transport settings shared by offline validation and startup.
+// ValidateProducer checks the key and transport settings shared by offline validation and startup.
 func (s Sink) ValidateProducer() error {
 	if err := validateList("sink.brokers", s.Brokers); err != nil {
 		return err
 	}
 	p := s.Producer
 	switch {
+	case s.PartitionKey != "aggregate_id":
+		return errors.New("sink.partition_key: must be aggregate_id")
 	case p.BatchSize < 512 || p.BatchSize > 100<<20:
 		return errors.New("sink.producer.batch_size: expected 512 to 104857600 bytes")
 	case p.Linger < 0 || p.Linger > time.Minute:

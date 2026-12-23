@@ -110,6 +110,13 @@ func TestArchitecture(t *testing.T) {
 	if err := event.ValidateEvent(); err != nil {
 		t.Fatalf("invalid Kafka event: %v", err)
 	}
+	key, err := routing.ResolveKey(event.AggregateID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(readFile(t, "README.md"), "| Key | `"+string(key)+"` |") {
+		t.Errorf("README key must match the architecture event key %q", key)
+	}
 	guide := readFile(t, file)
 	cmd := exec.Command("go", "list", "-f", "{{.Dir}}", "./cmd/...", "./internal/...")
 	cmd.Dir = root
@@ -212,5 +219,17 @@ func TestReadmeExamples(t *testing.T) {
 		if !strings.Contains(readFile(t, path), topic) {
 			t.Errorf("%s must show the example topic %q", path, topic)
 		}
+	}
+}
+
+func TestRelayDiagramName(t *testing.T) {
+	_, section, ok := strings.Cut(readFile(t, "README.md"), "## How it works\n")
+	section, _, _ = strings.Cut(section, "\n## ")
+	if !ok || !strings.Contains(section, "CDConnector") || !strings.Contains(section, "(docs/images/outbox-relay.svg)") {
+		t.Fatal("show CDConnector and its relay diagram in How it works")
+	}
+	diagram := readFile(t, "docs/images/outbox-relay.svg")
+	if !strings.Contains(diagram, ">CDConnector</text>") {
+		t.Fatal("label the relay CDConnector in the diagram")
 	}
 }

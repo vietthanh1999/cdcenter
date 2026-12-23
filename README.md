@@ -15,7 +15,7 @@
 CDConnector is a Go relay designed to deliver business events from a PostgreSQL outbox to Apache Kafka. The application writes the business change and its event in one transaction. CDConnector reads committed outbox inserts through logical replication, so a failed transaction produces no event.
 
 > [!IMPORTANT]
-> **Early development.** The CLI validates configuration offline and exits. The PostgreSQL adapter [builds committed events](docs/architecture.md#domain-events). The relay can submit them to a [sink](docs/architecture.md#sink-contract) and track individual results. The [Kafka producer](docs/architecture.md#kafka-producer) routes events by [aggregate type](docs/configuration.md#topic-naming). Automatic key selection, encoding and end-to-end streaming are [planned](ROADMAP.md).
+> **Early development.** The CLI validates configuration offline and exits. The PostgreSQL adapter [builds committed events](docs/architecture.md#domain-events). The relay can submit them to a [sink](docs/architecture.md#sink-contract) and track individual results. The [Kafka producer](docs/architecture.md#kafka-producer) routes events by [aggregate type](docs/configuration.md#topic-naming) and uses the [aggregate ID as the record key](docs/configuration.md#record-keys). Encoding and end-to-end streaming are [planned](ROADMAP.md).
 
 ## Quick start
 
@@ -65,7 +65,7 @@ The planned delivery path follows a payment for order `1001`.
 
 ## Kafka contract
 
-The [example connector](configs/example.yaml) uses the topic template `commerce.{{aggregate_type}}.events.v1`. For `aggregate_type=order`, the producer selects `commerce.order.events.v1`. The table shows the target contract, including the planned key and headers.
+The [example connector](configs/example.yaml) uses the topic template `commerce.{{aggregate_type}}.events.v1`. For `aggregate_type=order`, the producer selects `commerce.order.events.v1`. Both `OrderPaid` and `OrderShipped` for order `1001` use the same key, even though each event has its own ID. Header mapping is planned.
 
 | Record property | Example | Purpose |
 | --- | --- | --- |

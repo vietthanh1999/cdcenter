@@ -26,7 +26,7 @@ The CLI accepts one YAML mapping. Start with the [tested example](../configs/exa
 | `sink.type` | Use `kafka`. |
 | `sink.brokers` | Nonempty list of nonblank broker addresses. |
 | `sink.topic_template` | Exactly one `{{aggregate_type}}` token. Prefix and suffix may use ASCII letters, digits, dots, underscores and hyphens. |
-| `sink.partition_key` | Use `aggregate_id`. |
+| `sink.partition_key` | Use `aggregate_id`. See [record keys](#record-keys). |
 | `sink.producer.batch_size` | Maximum batch size per partition, 512–104857600 bytes. Observe the broker and topic limits too. |
 | `sink.producer.linger` | Go duration from zero through `1m`, such as `10ms`. Omit or use zero for no delay. |
 | `sink.producer.compression` | Use `none`, `gzip`, `snappy`, `lz4` or `zstd`. Omit for no compression. |
@@ -71,7 +71,7 @@ The reader validates the envelope and JSON syntax. Applications own the meaning 
 
 The project examples use `<domain>.<aggregate>.events.v<major>`. This is a convention for shared streams. Existing connectors may keep their own valid templates.
 
-The [example connector](../configs/example.yaml) sets `sink.topic_template` to `commerce.{{aggregate_type}}.events.v1`. For an `order` aggregate, the producer selects `commerce.order.events.v1`. Both `OrderPaid` and `OrderShipped` belong on that topic. Using the order ID as the record key is planned in [issue #20](https://github.com/vietthanh1999/cdconnector/issues/20).
+The [example connector](../configs/example.yaml) sets `sink.topic_template` to `commerce.{{aggregate_type}}.events.v1`. For an `order` aggregate, the producer selects `commerce.order.events.v1`. Both `OrderPaid` and `OrderShipped` belong on that topic. Both use the order ID as the record key.
 
 - Use lowercase names with dots between segments and hyphens within multiword segments. Choose stable business names independent of database tables, deployments and service instances.
 - Keep the topic major version stable across compatible event changes. The application owns `event_version` for each event type. Registry revisions identify schema changes independently.
@@ -80,3 +80,9 @@ The [example connector](../configs/example.yaml) sets `sink.topic_template` to `
 The CLI and producer reject missing, repeated or unsupported placeholders, including `{{schema}}` and `{{table}}`. The prefix and suffix together can occupy at most 248 characters.
 
 At publish time the producer substitutes the nonempty aggregate type verbatim. The final name must contain 1–249 ASCII letters, digits, dots, underscores or hyphens and cannot be `.` or `..`. For example, `Order_Item` keeps its case and underscore. An aggregate type such as `order/item` fails before publication. See the [Kafka topic validation rules](https://github.com/apache/kafka/blob/trunk/clients/src/main/java/org/apache/kafka/common/internals/Topic.java).
+
+## Record keys
+
+Set `sink.partition_key` to the logical field `aggregate_id`, even when the source column has a different name. For example, with `outbox.aggregate_id: order_ref`, a text value of `001001` in `order_ref` produces the six UTF-8 bytes of `001001`. It remains distinct from `1001`.
+
+The producer preserves case, leading zeros, Unicode spelling and surrounding whitespace. A missing, blank or invalid UTF-8 ID rejects the event before encoding or publication. The event ID is never a fallback key. Keep the partitioner and partition count stable to preserve the partition assignment for a given key within a topic.
