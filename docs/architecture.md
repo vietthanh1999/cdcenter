@@ -1,6 +1,6 @@
 # CDCenter architecture
 
-**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract). Kafka delivery and delivery-based checkpoints remain on the [roadmap](../ROADMAP.md).
+**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract). The [Kafka producer](#kafka-producer) accepts prepared records. Automatic routing, encoding and delivery-based checkpoints remain on the [roadmap](../ROADMAP.md).
 
 ## Responsibilities
 
@@ -24,6 +24,7 @@ The current executable validates configuration and exits. The entry point constr
 | [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput, maps columns and buffers rows until commit |
 | [internal/outbox](../internal/outbox) | Defines the application event, validates the envelope and parses optional headers |
 | [internal/relay](../internal/relay) | Defines the sink interface, submits committed batches and correlates delivery results |
+| [internal/sink/kafka](../internal/sink/kafka) | Sends prepared records with franz-go and reports delivery outcomes |
 | [configs](../configs) | Example connector configuration shared with the tests |
 | [dev](../dev) | Local database initialization and the rollback check for [Compose](../compose.yaml) |
 | [examples/sql](../examples/sql) | Application SQL shared by the guide and the rollback check |
@@ -39,7 +40,6 @@ Introduce these packages as the corresponding behavior ships. Keep command parsi
 | --- | --- |
 | `internal/encoding` | JSON and Avro encoders for a common event, independent of the Kafka producer |
 | `internal/schemaregistry` | External registry client, schema resolution and bounded cache for Avro |
-| `internal/sink/kafka` | Topic selection, record keys, headers, encoded values and delivery reports |
 | `internal/checkpoint` | Tracking which consecutive transactions have received all required delivery acknowledgments |
 
 Connector lifecycle, bounded queues, ordering, retries and shutdown coordination are planned for the relay. The relay defines the interfaces it consumes. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. Only the checkpoint tracker decides which position is safe to send back to PostgreSQL.
@@ -174,7 +174,17 @@ The caller serializes sink operations and keeps payloads and headers immutable u
 
 For example, if a sink accepts two events and rejects the third, `PublishBatch` returns `2` and the error. Submission stops at that record. The first two callbacks are still required. Cancellation also stops further submissions. The caller must account for accepted records before retrying. A repeated application ID alone cannot distinguish separate delivery attempts.
 
-The [sink tests](../internal/relay/sink_test.go) exercise this contract without Kafka. A [recording sink](../tests/capture/sink_test.go) also receives committed events from the PostgreSQL capture test. Broker delivery, retries and checkpoint advancement remain separate work.
+The [sink tests](../internal/relay/sink_test.go) exercise this contract without Kafka. A [recording sink](../tests/capture/sink_test.go) also receives committed events from the PostgreSQL capture test. The [Kafka check](development.md#kafka-producer-check) exercises broker delivery independently.
+
+## Kafka producer
+
+[OpenProducer](../internal/sink/kafka/producer.go) validates transport settings and pings the configured brokers with a five-second deadline or the caller’s earlier deadline. Startup failure closes the client. The CLI still runs offline.
+
+The caller supplies a record builder that maps an event to a topic, key and value. A builder error or blank topic rejects the event immediately. Once handed to franz-go, a record completes through the callback, including when the client queue is full. Keep callbacks short and avoid calling flush or close from a callback.
+
+The producer uses `acks=all` and franz-go’s default idempotent writes. The broker request timeout is 10 seconds. The 30-second delivery timeout is approximate because retries can back off and an in-flight request with an unknown outcome may need to finish to preserve sequence numbers. Use a context deadline to limit the wait for a flush. Close releases the client even when flushing fails and returns the flush error.
+
+Producer idempotence covers retries within a session. A replay after restart can still duplicate an event. Routing, key selection, serialization and checkpoint feedback remain planned.
 
 ## Kafka contract
 

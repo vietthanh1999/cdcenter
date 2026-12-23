@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // ValidateConfig checks the expanded configuration without contacting external services.
@@ -58,7 +59,7 @@ func (c Connector) validateConnector() error {
 	case c.Sink.Type != "kafka":
 		return errors.New("sink.type: must be kafka")
 	}
-	if err := validateList("sink.brokers", c.Sink.Brokers); err != nil {
+	if err := c.Sink.ValidateProducer(); err != nil {
 		return err
 	}
 	switch {
@@ -66,12 +67,6 @@ func (c Connector) validateConnector() error {
 		return errors.New("sink.topic_template: expected {{aggregate_type}} with optional topic prefix and suffix")
 	case c.Sink.PartitionKey != "aggregate_id":
 		return errors.New("sink.partition_key: must be aggregate_id")
-	case c.Sink.Producer.BatchSize <= 0:
-		return errors.New("sink.producer.batch_size: must be positive")
-	case c.Sink.Producer.Linger < 0:
-		return errors.New("sink.producer.linger: cannot be negative")
-	case c.Sink.Producer.Acks != "all":
-		return errors.New("sink.producer.acks: must be all")
 	case c.Delivery.Guarantee != "at_least_once":
 		return errors.New("delivery.guarantee: must be at_least_once")
 	}
@@ -119,4 +114,26 @@ func (o Outbox) ValidateMapping() error {
 		seen[field.column] = field.key
 	}
 	return nil
+}
+
+// ValidateProducer checks the transport settings shared by offline validation and startup.
+func (s Sink) ValidateProducer() error {
+	if err := validateList("sink.brokers", s.Brokers); err != nil {
+		return err
+	}
+	p := s.Producer
+	switch {
+	case p.BatchSize < 512 || p.BatchSize > 100<<20:
+		return errors.New("sink.producer.batch_size: expected 512 to 104857600 bytes")
+	case p.Linger < 0 || p.Linger > time.Minute:
+		return errors.New("sink.producer.linger: expected 0 to 1m")
+	case p.Acks != "all":
+		return errors.New("sink.producer.acks: must be all")
+	}
+	switch p.Compression {
+	case "", "none", "gzip", "snappy", "lz4", "zstd":
+		return nil
+	default:
+		return errors.New("sink.producer.compression: expected none, gzip, snappy, lz4 or zstd")
+	}
 }

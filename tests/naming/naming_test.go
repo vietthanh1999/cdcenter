@@ -30,7 +30,7 @@ var nouns = strings.Fields(`
  data database decoder domain dsn error errors event events example examples failure field fields
  file files fixture frame frames handler header headers help history id ids insert inserts keepalive key keys
  limits links list logger logs lsn mapping mappings message messages metadata name names order
- outbox payload position progress publication publications record records relation reply result results row rows
+ outbox payload position producer progress publication publications record records relation reply result results row rows
  schema session sessions sink slot slots sql state status stream table test tests timestamp topic
  transaction transactions tuple validation value values version wal word words
 `)
@@ -123,7 +123,7 @@ func TestFunctionNames(t *testing.T) {
 }
 
 func TestNameRules(t *testing.T) {
-	for _, name := range []string{"completeEvent", "collectResult", "FlushEvents", "CloseSink", "ReadSlotPosition", "parseWALFrame", "getDSN", "runCLI", "TestCapture", "validateEvent"} {
+	for _, name := range []string{"OpenProducer", "completeEvent", "collectResult", "FlushEvents", "CloseSink", "ReadSlotPosition", "parseWALFrame", "getDSN", "runCLI", "TestCapture", "validateEvent"} {
 		if problem := checkName(name); problem != "" {
 			t.Errorf("%s: %s", name, problem)
 		}

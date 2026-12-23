@@ -1,0 +1,149 @@
+package kafka
+
+import (
+	"context"
+	"errors"
+	"net"
+	"testing"
+	"time"
+
+	"github.com/twmb/franz-go/pkg/kgo"
+
+	"github.com/vietthanh1999/cdcenter/internal/config"
+	"github.com/vietthanh1999/cdcenter/internal/outbox"
+)
+
+func buildConfig(addr string) config.Sink {
+	return config.Sink{Brokers: []string{addr}, Producer: config.Producer{
+		BatchSize: 131072, Linger: 10 * time.Millisecond, Compression: "zstd", Acks: "all",
+	}}
+}
+
+func buildRecord(event outbox.Event) (Record, error) {
+	return Record{Topic: "test.order.events.v1", Key: []byte(event.ID), Value: event.Payload}, nil
+}
+
+func TestProducerFailure(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := buildConfig(listener.Addr().String())
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	startup, stop := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer stop()
+	if p, err := OpenProducer(startup, cfg, buildRecord); err == nil || p != nil {
+		t.Fatal("unreachable broker passed startup")
+	}
+
+	// Bypass the startup ping to exercise a failure after admission.
+	client, err := createProducer(cfg, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &Producer{client: client, buildRecord: buildRecord}
+	defer p.CloseSink(ctx)
+	results := make(chan error, 2)
+	if err := p.PublishEvent(ctx, outbox.Event{}, func(err error) { results <- err }); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-results:
+		if !errors.Is(err, kgo.ErrRecordTimeout) {
+			t.Fatalf("delivery error = %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("delivery did not time out")
+	}
+	for range 2 {
+		if err := p.CloseSink(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(results) != 0 {
+		t.Fatal("duplicate completion")
+	}
+	if err := p.PublishEvent(ctx, outbox.Event{}, func(error) { t.Error("unexpected callback") }); !errors.Is(err, kgo.ErrClientClosed) {
+		t.Fatal(err)
+	}
+}
+
+func TestProducerRejections(t *testing.T) {
+	cfg := buildConfig("127.0.0.1:1")
+	client, err := createProducer(cfg, 30*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	p := &Producer{client: client, buildRecord: buildRecord}
+	defer p.CloseSink(ctx)
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	completeEvent := func(error) { t.Error("rejected event completed") }
+	if err := p.PublishEvent(cancelled, outbox.Event{}, completeEvent); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if err := p.PublishEvent(ctx, outbox.Event{}, nil); err == nil {
+		t.Fatal("missing callback accepted")
+	}
+	p.buildRecord = func(outbox.Event) (Record, error) { return Record{}, nil }
+	if err := p.PublishEvent(ctx, outbox.Event{}, completeEvent); err == nil {
+		t.Fatal("missing topic accepted")
+	}
+	failure := errors.New("encoding failed")
+	p.buildRecord = func(outbox.Event) (Record, error) { return Record{}, failure }
+	if err := p.PublishEvent(ctx, outbox.Event{}, completeEvent); !errors.Is(err, failure) {
+		t.Fatal(err)
+	}
+}
+
+func TestProducerCloseFailure(t *testing.T) {
+	client, err := createProducer(buildConfig("127.0.0.1:1"), 30*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &Producer{client: client, buildRecord: buildRecord}
+	result := make(chan error, 1)
+	if err := p.PublishEvent(t.Context(), outbox.Event{}, func(err error) { result <- err }); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := p.CloseSink(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-result:
+		if err == nil {
+			t.Fatal("close confirmed an undelivered record")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("missing completion after close")
+	}
+}
+
+func TestProducerConfig(t *testing.T) {
+	cfg := buildConfig("127.0.0.1:1")
+	cfg.Producer.Linger = 13 * time.Millisecond
+	client, err := createProducer(cfg, 30*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	for option, want := range map[string]any{
+		"RequiredAcks":           kgo.AllISRAcks(),
+		"DisableIdempotentWrite": false,
+		"ProducerBatchMaxBytes":  int32(cfg.Producer.BatchSize),
+		"ProducerLinger":         cfg.Producer.Linger,
+		"ProduceRequestTimeout":  10 * time.Second,
+		"RecordDeliveryTimeout":  30 * time.Second,
+	} {
+		if got := client.OptValue(option); got != want {
+			t.Errorf("%s = %v, want %v", option, got, want)
+		}
+	}
+}

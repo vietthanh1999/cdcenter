@@ -27,10 +27,10 @@ The CLI accepts one YAML mapping. Start with the [tested example](../configs/exa
 | `sink.brokers` | Nonempty list of nonblank broker addresses. |
 | `sink.topic_template` | Exactly one `{{aggregate_type}}` token. Prefix and suffix may use ASCII letters, digits, dots, underscores and hyphens. |
 | `sink.partition_key` | Use `aggregate_id`. |
-| `sink.producer.batch_size` | Positive batch size in bytes. |
-| `sink.producer.linger` | Nonnegative Go duration such as `10ms`. Omit or use zero for no delay. |
-| `sink.producer.compression` | Compression setting, for example `zstd`. Codec support is not checked yet. |
-| `sink.producer.acks` | Use `all`. |
+| `sink.producer.batch_size` | Maximum batch size per partition, 512–104857600 bytes. Observe the broker and topic limits too. |
+| `sink.producer.linger` | Go duration from zero through `1m`, such as `10ms`. Omit or use zero for no delay. |
+| `sink.producer.compression` | Use `none`, `gzip`, `snappy`, `lz4` or `zstd`. Omit for no compression. |
+| `sink.producer.acks` | Use `all` for acknowledgments from all in-sync replicas. See [producer timeouts](architecture.md#kafka-producer). |
 | `delivery.guarantee` | Use `at_least_once`. |
 | `metrics.enabled` | Boolean. Defaults to false. |
 | `metrics.port` | Port 1–65535 when enabled. |
