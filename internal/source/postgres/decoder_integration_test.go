@@ -12,7 +12,7 @@ import (
 )
 
 func TestReadOutboxTransaction(t *testing.T) {
-	c, slot := slotSession(t)
+	c, slot := openSlotSession(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	start, err := c.EnsureSlot(ctx, slot)

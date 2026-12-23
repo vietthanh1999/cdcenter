@@ -14,10 +14,10 @@ import (
 // existing one. It never alters or drops a publication owned by an operator.
 func (c *Connections) EnsurePublication(ctx context.Context, name, table string) error {
 	schema, relation, ok := strings.Cut(table, ".")
-	if !ok || strings.Contains(relation, ".") || !validName(schema) || !validName(relation) {
+	if !ok || strings.Contains(relation, ".") || !isValidName(schema) || !isValidName(relation) {
 		return errors.New("postgres: expected a schema-qualified outbox table")
 	}
-	if !validName(name) {
+	if !isValidName(name) {
 		return errors.New("postgres: invalid publication name")
 	}
 
@@ -57,7 +57,7 @@ func (c *Connections) EnsurePublication(ctx context.Context, name, table string)
 
 // PostgreSQL truncates identifiers longer than 63 bytes in standard builds.
 // Reject them before lookup or DDL to avoid matching a different object.
-func validName(s string) bool {
+func isValidName(s string) bool {
 	return strings.TrimSpace(s) != "" && len(s) <= 63 && !strings.ContainsRune(s, 0)
 }
 

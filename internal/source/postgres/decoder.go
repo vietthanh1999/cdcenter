@@ -12,12 +12,12 @@ import (
 // inserts in wire order. Inserts are provisional until the matching COMMIT.
 func (c *Connections) ReadOutbox(ctx context.Context, slot, publication, table string, handle func(context.Context, pglogrepl.Message) error) error {
 	schema, name, ok := strings.Cut(table, ".")
-	if !ok || strings.Contains(name, ".") || !validName(schema) || !validName(name) || handle == nil {
+	if !ok || strings.Contains(name, ".") || !isValidName(schema) || !isValidName(name) || handle == nil {
 		return errors.New("postgres: expected a schema-qualified outbox table and a message handler")
 	}
 	d := decoder{schema: schema, table: name, relations: make(map[uint32]relationShape)}
 	return c.ReadStream(ctx, slot, publication, func(ctx context.Context, frame pglogrepl.XLogData) error {
-		msg, err := d.decode(frame.WALData)
+		msg, err := d.decodeMessage(frame.WALData)
 		if err != nil || msg == nil {
 			return err
 		}
@@ -40,14 +40,14 @@ type decoder struct {
 
 var errInvalidMessage = errors.New("postgres: malformed pgoutput message")
 
-func (d *decoder) decode(data []byte) (pglogrepl.Message, error) {
+func (d *decoder) decodeMessage(data []byte) (pglogrepl.Message, error) {
 	if len(data) == 0 {
 		return nil, errInvalidMessage
 	}
 	if (data[0] == 'B') != (d.final == 0) {
 		return nil, errors.New("postgres: unexpected pgoutput transaction boundary")
 	}
-	if !validPayload(data) {
+	if !isValidPayload(data) {
 		return nil, errInvalidMessage
 	}
 	switch data[0] {

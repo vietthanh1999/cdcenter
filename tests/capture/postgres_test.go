@@ -36,18 +36,18 @@ func TestCommittedOutboxCapture(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("POSTGRES_DSN", dsn)
-	cfg, err := config.Load("../../configs/example.yaml")
+	cfg, err := config.LoadConfig("../../configs/example.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	connector := cfg.Connectors[0]
 	source := connector.Source
 
-	reader, err := postgres.Open(ctx, source.DSN)
+	reader, err := postgres.OpenSessions(ctx, source.DSN)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reader.Close(context.Background())
+	defer reader.CloseSessions(context.Background())
 	if err := reader.EnsurePublication(ctx, source.Publication, source.Table); err != nil {
 		t.Fatal(err)
 	}

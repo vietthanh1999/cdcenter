@@ -13,7 +13,7 @@ func TestHelp(t *testing.T) {
 	for _, args := range [][]string{{}, {"--help"}, {"run", "--help"}} {
 		t.Run("cdc "+strings.Join(args, " "), func(t *testing.T) {
 			var out bytes.Buffer
-			cmd := cli.NewRootCommand(slog.New(slog.DiscardHandler))
+			cmd := cli.BuildRootCommand(slog.New(slog.DiscardHandler))
 			cmd.SetArgs(args)
 			cmd.SetOut(&out)
 			if err := cmd.Execute(); err != nil {

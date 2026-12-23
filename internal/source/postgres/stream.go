@@ -17,10 +17,10 @@ import (
 // Verify the publication before starting. The handler owns its payload and
 // must honor ctx. Once started, the replication session is closed on exit.
 func (c *Connections) ReadStream(ctx context.Context, slot, publication string, handle func(context.Context, pglogrepl.XLogData) error) error {
-	if handle == nil || !validName(publication) {
+	if handle == nil || !isValidName(publication) {
 		return errors.New("postgres: stream requires a publication name and handler")
 	}
-	confirmed, err := c.SlotPosition(ctx, slot)
+	confirmed, err := c.ReadSlotPosition(ctx, slot)
 	if err != nil {
 		return err
 	}
@@ -47,7 +47,7 @@ func (c *Connections) ReadStream(ctx context.Context, slot, publication string, 
 		PluginArgs: []string{"proto_version '1'", "publication_names '" + pub + "'"},
 	})
 	if err != nil {
-		return streamError(ctx, "start", err)
+		return formatStreamError(ctx, "start", err)
 	}
 
 	for {
@@ -56,7 +56,7 @@ func (c *Connections) ReadStream(ctx context.Context, slot, publication string, 
 		}
 		msg, err := conn.ReceiveMessage(ctx)
 		if err != nil {
-			return streamError(ctx, "receive", err)
+			return formatStreamError(ctx, "receive", err)
 		}
 		switch m := msg.(type) {
 		case *pgproto3.CopyData:
@@ -70,7 +70,7 @@ func (c *Connections) ReadStream(ctx context.Context, slot, publication string, 
 					WALWritePosition: confirmed, WALFlushPosition: confirmed, WALApplyPosition: confirmed,
 				})
 				if err != nil {
-					return streamError(ctx, "reply", err)
+					return formatStreamError(ctx, "reply", err)
 				}
 			}
 			if frame != nil {
@@ -79,7 +79,7 @@ func (c *Connections) ReadStream(ctx context.Context, slot, publication string, 
 				}
 			}
 		case *pgproto3.ErrorResponse:
-			return streamError(ctx, "receive", pgconn.ErrorResponseToPgError(m))
+			return formatStreamError(ctx, "receive", pgconn.ErrorResponseToPgError(m))
 		case *pgproto3.NoticeResponse, *pgproto3.ParameterStatus:
 			continue
 		case *pgproto3.CopyDone:
@@ -114,7 +114,7 @@ func parseFrame(data []byte) (*pglogrepl.XLogData, bool, error) {
 	}
 }
 
-func streamError(ctx context.Context, stage string, err error) error {
+func formatStreamError(ctx context.Context, stage string, err error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

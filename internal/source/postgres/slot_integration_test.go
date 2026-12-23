@@ -13,11 +13,11 @@ import (
 	"github.com/jackc/pglogrepl"
 )
 
-func slotSession(t *testing.T) (*Connections, string) {
+func openSlotSession(t *testing.T) (*Connections, string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	c, err := Open(ctx, composeDSN(t))
+	c, err := OpenSessions(ctx, getComposeDSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +25,7 @@ func slotSession(t *testing.T) (*Connections, string) {
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		defer c.Close(ctx)
+		defer c.CloseSessions(ctx)
 		_, err := c.sql.Exec(ctx, "SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name=$1", name)
 		if err != nil {
 			t.Error(err)
@@ -35,10 +35,10 @@ func slotSession(t *testing.T) (*Connections, string) {
 }
 
 func TestSlotReopenPreservesProgress(t *testing.T) {
-	c, name := slotSession(t)
+	c, name := openSlotSession(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-	if _, err := c.SlotPosition(ctx, name); !errors.Is(err, ErrSlotMissing) {
+	if _, err := c.ReadSlotPosition(ctx, name); !errors.Is(err, ErrSlotMissing) {
 		t.Fatalf("expected missing slot, got %v", err)
 	}
 	start, err := c.EnsureSlot(ctx, name)
@@ -58,11 +58,11 @@ func TestSlotReopenPreservesProgress(t *testing.T) {
 	if _, err := c.sql.Exec(ctx, emit); err != nil {
 		t.Fatal(err)
 	}
-	reopened, err := Open(ctx, composeDSN(t))
+	reopened, err := OpenSessions(ctx, getComposeDSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reopened.Close(ctx)
+	defer reopened.CloseSessions(ctx)
 	got, err := reopened.EnsureSlot(ctx, name)
 	if err != nil || got <= start || got.String() != saved {
 		t.Fatalf("start %s, saved %s, reopened %s, error %v", start, saved, got, err)
@@ -70,7 +70,7 @@ func TestSlotReopenPreservesProgress(t *testing.T) {
 }
 
 func TestSlotRejectsPhysical(t *testing.T) {
-	c, name := slotSession(t)
+	c, name := openSlotSession(t)
 	ctx := t.Context()
 	if _, err := c.sql.Exec(ctx, "SELECT pg_create_physical_replication_slot($1)", name); err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func TestSlotRejectsPhysical(t *testing.T) {
 }
 
 func TestSlotRejectsActiveConsumer(t *testing.T) {
-	c, name := slotSession(t)
+	c, name := openSlotSession(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	start, err := c.EnsureSlot(ctx, name)

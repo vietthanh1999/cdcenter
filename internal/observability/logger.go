@@ -6,7 +6,7 @@ import (
 	"log/slog"
 )
 
-// NewLogger writes one JSON object per log record without changing global state.
-func NewLogger(w io.Writer) *slog.Logger {
+// CreateLogger writes one JSON object per log record without changing global state.
+func CreateLogger(w io.Writer) *slog.Logger {
 	return slog.New(slog.NewJSONHandler(w, nil))
 }

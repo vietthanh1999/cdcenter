@@ -1,5 +1,11 @@
 # Project skills
 
+## CDCenter conventions
+
+[go-function-naming](skills/go-function-naming/SKILL.md) guides Go naming and renames. The [contribution guide](../CONTRIBUTING.md#go-function-names) defines the rule enforced in CI.
+
+## Upstream skills
+
 These optional skills are vendored from [Matt Pocock’s skills](https://github.com/mattpocock/skills/tree/6634aff3416b6cd9cc6ac825ab68349096ff35eb) at `6634aff3416b6cd9cc6ac825ab68349096ff35eb`. They retain the upstream [MIT license](LICENSE.mattpocock). They are separate from the Go build.
 
 | Skill | Use |

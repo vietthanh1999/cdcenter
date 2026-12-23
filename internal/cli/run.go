@@ -11,7 +11,7 @@ import (
 	"github.com/vietthanh1999/cdcenter/internal/app"
 )
 
-func newRunCommand(logger *slog.Logger) *cobra.Command {
+func buildRunCommand(logger *slog.Logger) *cobra.Command {
 	var configPath string
 	cmd := &cobra.Command{
 		Use:     "run --config <path>",

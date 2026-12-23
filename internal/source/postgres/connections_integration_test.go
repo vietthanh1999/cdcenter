@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func composeDSN(t *testing.T) string {
+func getComposeDSN(t *testing.T) string {
 	t.Helper()
 	dsn := os.Getenv("CDC_TEST_POSTGRES_DSN")
 	if dsn == "" {
@@ -26,11 +26,11 @@ func composeDSN(t *testing.T) string {
 func TestIntegrationSessions(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	c, err := Open(ctx, composeDSN(t))
+	c, err := OpenSessions(ctx, getComposeDSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close(ctx)
+	defer c.CloseSessions(ctx)
 
 	var db string
 	if err := c.sql.QueryRow(ctx, "SELECT current_database()").Scan(&db); err != nil {
@@ -46,13 +46,13 @@ func TestIntegrationSessions(t *testing.T) {
 	if len(results) != 1 || len(results[0].Rows) != 1 || len(results[0].Rows[0]) != 4 || string(results[0].Rows[0][3]) != db {
 		t.Fatal("expected logical replication on the SQL database")
 	}
-	if err := c.Close(ctx); err != nil {
+	if err := c.CloseSessions(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if !c.sql.IsClosed() || !c.replication.IsClosed() {
 		t.Fatal("both sessions must close")
 	}
-	if err := c.Close(ctx); err != nil {
+	if err := c.CloseSessions(ctx); err != nil {
 		t.Fatalf("repeated close: %v", err)
 	}
 }
@@ -62,7 +62,7 @@ func TestIntegrationPartialFailure(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			defer cancel()
-			cfg, err := pgx.ParseConfig(composeDSN(t))
+			cfg, err := pgx.ParseConfig(getComposeDSN(t))
 			if err != nil {
 				t.Fatal("invalid test DSN")
 			}
@@ -81,7 +81,7 @@ func TestIntegrationPartialFailure(t *testing.T) {
 				}
 				return nil, errors.New("synthetic-secret")
 			}
-			c, err := connect(ctx, cfg)
+			c, err := connectSessions(ctx, cfg)
 			if first == nil || c != nil || err == nil || !strings.Contains(err.Error(), "replication") || strings.Contains(err.Error(), "synthetic-secret") {
 				t.Fatal("expected a sanitized replication error after opening SQL")
 			}

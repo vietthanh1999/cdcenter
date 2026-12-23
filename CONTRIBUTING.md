@@ -6,6 +6,19 @@ CDCenter is in early development. Contributions can include a reproducible failu
 
 Start with the [documentation index](docs/README.md). Update the affected guide, fixtures and tests in the same change. Keep package responsibilities in the [architecture guide](docs/architecture.md#project-structure) and configuration fields in the [configuration reference](docs/configuration.md). Explain design trade-offs in [decision records](docs/adr). Use the [project skills](.agents/README.md) when helpful.
 
+## Go function names
+
+Use at least two words in each Go function or method name. Start with a verb and include a noun describing the object or result. The package and receiver do not count. Use the same rule for interface methods, tests, helpers and local functions assigned to names. Preserve the Go entry points `main` in package main and package-level `init`.
+
+| Avoid | Prefer | Reason |
+| --- | --- | --- |
+| `Load` | `LoadConfig` | Identify what is loaded. |
+| `SlotPosition` | `ReadSlotPosition` | Name the operation. |
+| `validPayload` | `isValidPayload` | Use a verb in a predicate. |
+| `ReadFast` | `ReadEvents` | Specify the object of the action. |
+
+Run `make lint` before review. The [naming check](tests/naming/naming_test.go) reads Go declarations in `cmd`, `internal` and `tests`, including files selected by integration build tags. It recognizes CamelCase words and initialisms. For a new verb or domain noun, extend the corresponding vocabulary and add a test case in the same change. Reviewers should still check that the name describes the behavior.
+
 ## Choose a task
 
 Read the issue's dependencies and acceptance criteria. If a prerequisite is still open, check whether you can help with it first. A short comment describing your approach helps other contributors avoid duplicating work.

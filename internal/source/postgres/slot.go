@@ -17,9 +17,9 @@ var slotName = regexp.MustCompile(`^[a-z0-9_]{1,63}$`)
 var ErrSlotMissing = errors.New("postgres: replication slot missing, reconcile retained history before provisioning")
 
 // EnsureSlot provisions a persistent pgoutput slot on first setup. On reconnect
-// use SlotPosition instead so a missing slot cannot silently skip history.
+// use ReadSlotPosition instead so a missing slot cannot silently skip history.
 func (c *Connections) EnsureSlot(ctx context.Context, name string) (pglogrepl.LSN, error) {
-	position, err := c.SlotPosition(ctx, name)
+	position, err := c.ReadSlotPosition(ctx, name)
 	if !errors.Is(err, ErrSlotMissing) {
 		return position, err
 	}
@@ -31,14 +31,14 @@ func (c *Connections) EnsureSlot(ctx context.Context, name string) (pglogrepl.LS
 		var pgErr *pgconn.PgError
 		// Another initializer may have created the slot after our lookup.
 		if !errors.As(err, &pgErr) || pgErr.Code != "42710" {
-			return 0, slotError(ctx, "create", err)
+			return 0, formatSlotError(ctx, "create", err)
 		}
 	}
-	return c.SlotPosition(ctx, name)
+	return c.ReadSlotPosition(ctx, name)
 }
 
-// SlotPosition reads the confirmed flush LSN without acquiring or advancing the slot.
-func (c *Connections) SlotPosition(ctx context.Context, name string) (pglogrepl.LSN, error) {
+// ReadSlotPosition reads the confirmed flush LSN without acquiring or advancing the slot.
+func (c *Connections) ReadSlotPosition(ctx context.Context, name string) (pglogrepl.LSN, error) {
 	if !slotName.MatchString(name) {
 		return 0, errors.New("postgres: expected 1-63 lowercase letters, digits or underscores in slot name")
 	}
@@ -59,9 +59,9 @@ func (c *Connections) SlotPosition(ctx context.Context, name string) (pglogrepl.
 		return 0, ErrSlotMissing
 	}
 	if err != nil {
-		return 0, slotError(ctx, "inspect", err)
+		return 0, formatSlotError(ctx, "inspect", err)
 	}
-	return s.position()
+	return s.resolvePosition()
 }
 
 type slotState struct {
@@ -69,7 +69,7 @@ type slotState struct {
 	sameDatabase, temporary, active, hasRestart, invalid, synced bool
 }
 
-func (s slotState) position() (pglogrepl.LSN, error) {
+func (s slotState) resolvePosition() (pglogrepl.LSN, error) {
 	switch {
 	case s.kind != "logical":
 		return 0, errors.New("postgres: expected a logical slot, select another slot name")
@@ -93,7 +93,7 @@ func (s slotState) position() (pglogrepl.LSN, error) {
 	return lsn, nil
 }
 
-func slotError(ctx context.Context, operation string, err error) error {
+func formatSlotError(ctx context.Context, operation string, err error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

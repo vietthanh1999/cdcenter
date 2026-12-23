@@ -8,8 +8,8 @@ import (
 )
 
 func TestDocumentedCI(t *testing.T) {
-	guide := read(t, "docs/development.md")
-	makefile := read(t, "Makefile")
+	guide := readFile(t, "docs/development.md")
+	makefile := readFile(t, "Makefile")
 	var workflow struct {
 		Jobs map[string]struct {
 			Steps []struct {
@@ -19,7 +19,7 @@ func TestDocumentedCI(t *testing.T) {
 			}
 		}
 	}
-	if err := yaml.Unmarshal([]byte(read(t, ".github/workflows/ci.yml")), &workflow); err != nil {
+	if err := yaml.Unmarshal([]byte(readFile(t, ".github/workflows/ci.yml")), &workflow); err != nil {
 		t.Fatal(err)
 	}
 
@@ -40,7 +40,7 @@ func TestDocumentedCI(t *testing.T) {
 	var targets []string
 	for _, step := range workflow.Jobs["go"].Steps {
 		if file, ok := step.With["go-version-file"]; ok {
-			version := strings.TrimSpace(read(t, file))
+			version := strings.TrimSpace(readFile(t, file))
 			if !strings.Contains(guide, "Go `"+version+"`") {
 				t.Errorf("document Go %s in docs/development.md", version)
 			}

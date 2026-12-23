@@ -24,7 +24,7 @@ func writeConfig(t *testing.T, text string) string {
 func TestLoadExample(t *testing.T) {
 	const dsn = "host=localhost password='a: b # $c'\napplication_name=test"
 	t.Setenv("POSTGRES_DSN", dsn)
-	cfg, err := config.Load("../../configs/example.yaml")
+	cfg, err := config.LoadConfig("../../configs/example.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ metrics:
   enabled: ${ENABLED}
   port: ${PORT}
 `)
-	cfg, err := config.Load(path)
+	cfg, err := config.LoadConfig(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ metrics:
 }
 
 func TestLoadErrors(t *testing.T) {
-	_, err := config.Load(filepath.Join(t.TempDir(), "missing.yaml"))
+	_, err := config.LoadConfig(filepath.Join(t.TempDir(), "missing.yaml"))
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("expected missing file error, got %v", err)
 	}
@@ -94,7 +94,7 @@ func TestLoadErrors(t *testing.T) {
 		{"duplicate key", "metrics: {}\nmetrics: {}", "duplicate keys"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg, err := config.Load(writeConfig(t, tc.text))
+			cfg, err := config.LoadConfig(writeConfig(t, tc.text))
 			if cfg != nil || err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("expected error containing %q", tc.want)
 			}

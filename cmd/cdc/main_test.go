@@ -28,7 +28,7 @@ func TestExitStatus(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			code := run(tc.args, &stdout, &stderr)
+			code := runCLI(tc.args, &stdout, &stderr)
 			output, other := stdout.String(), stderr.String()
 			if tc.code != 0 {
 				output, other = other, output
@@ -46,7 +46,7 @@ func TestExitStatus(t *testing.T) {
 func TestRunRejectsBlankExpandedDSN(t *testing.T) {
 	t.Setenv("POSTGRES_DSN", "  ")
 	var stdout, stderr bytes.Buffer
-	code := run([]string{"run", "--config", "../../configs/example.yaml"}, &stdout, &stderr)
+	code := runCLI([]string{"run", "--config", "../../configs/example.yaml"}, &stdout, &stderr)
 	if code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "connectors[0].source.dsn") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
 	}
@@ -56,7 +56,7 @@ func TestConnectorLogs(t *testing.T) {
 	const password = "test-password-7b31"
 	t.Setenv("POSTGRES_DSN", "postgres://user:"+password+"@example.invalid/db")
 	var stdout, stderr bytes.Buffer
-	code := run([]string{"run", "--config", "../../configs/example.yaml"}, &stdout, &stderr)
+	code := runCLI([]string{"run", "--config", "../../configs/example.yaml"}, &stdout, &stderr)
 	for _, secret := range []string{password, "postgres://", "example.invalid"} {
 		if strings.Contains(stdout.String()+stderr.String(), secret) {
 			t.Fatal("CLI exposed connection details")
@@ -88,7 +88,7 @@ func TestInvalidConfigDoesNotLogPartialSuccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
-	code := run([]string{"run", "--config", path}, &stdout, &stderr)
+	code := runCLI([]string{"run", "--config", path}, &stdout, &stderr)
 	if code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "connectors[1].source.type") ||
 		strings.Contains(stderr.String(), "private-password") || strings.Contains(stderr.String(), "order-service") {
 		t.Fatal("expected only the validation diagnostic for the second connector")

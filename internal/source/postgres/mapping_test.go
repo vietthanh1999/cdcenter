@@ -12,11 +12,11 @@ import (
 	"github.com/vietthanh1999/cdcenter/internal/config"
 )
 
-func customFields() config.Outbox {
+func buildCustomFields() config.Outbox {
 	return config.Outbox{ID: "event_key", AggregateType: "kind", AggregateID: "ref", EventType: "name", EventVersion: "revision", Payload: "body", Timestamp: "sent_at"}
 }
 
-func mappingFixture() (*pglogrepl.RelationMessage, *pglogrepl.InsertMessage) {
+func createMappingFixture() (*pglogrepl.RelationMessage, *pglogrepl.InsertMessage) {
 	rel := &pglogrepl.RelationMessage{RelationID: 7, Namespace: "public", RelationName: "outbox"}
 	tuple := &pglogrepl.TupleData{}
 	for _, col := range []struct {
@@ -43,15 +43,15 @@ func mappingFixture() (*pglogrepl.RelationMessage, *pglogrepl.InsertMessage) {
 }
 
 func TestRefreshReordersAndProjectsOnlyConfiguredFields(t *testing.T) {
-	rel, insert := mappingFixture()
+	rel, insert := createMappingFixture()
 	var mapping columnMapping
-	fields := customFields()
+	fields := buildCustomFields()
 	want := &OutboxRow{ID: []byte("abc"), AggregateType: []byte("order"), AggregateID: []byte("901"), EventType: []byte("Paid"), EventVersion: []byte("2"), Payload: []byte("{}"), Timestamp: []byte("2026-01-01 00:00:00+00")}
 	for range 2 {
-		if err := mapping.refresh("public.outbox", fields, rel); err != nil {
+		if err := mapping.refreshMapping("public.outbox", fields, rel); err != nil {
 			t.Fatal(err)
 		}
-		row, err := mapping.project(insert)
+		row, err := mapping.projectRow(insert)
 		if err != nil || !reflect.DeepEqual(row, want) {
 			t.Fatalf("row %v, err %v", row, err)
 		}
@@ -62,7 +62,7 @@ func TestRefreshReordersAndProjectsOnlyConfiguredFields(t *testing.T) {
 	}
 }
 
-func TestMappingFailsClosed(t *testing.T) {
+func TestMappingFailure(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		change func(*pglogrepl.RelationMessage)
@@ -77,18 +77,18 @@ func TestMappingFailsClosed(t *testing.T) {
 		{"timezone", func(r *pglogrepl.RelationMessage) { r.Columns[2].DataType = pgtype.TimestampOID }, "outbox.timestamp"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rel, insert := mappingFixture()
+			rel, insert := createMappingFixture()
 			var mapping columnMapping
-			fields := customFields()
+			fields := buildCustomFields()
 			fields.Headers = "meta"
-			if err := mapping.refresh("public.outbox", fields, rel); err != nil {
+			if err := mapping.refreshMapping("public.outbox", fields, rel); err != nil {
 				t.Fatal(err)
 			}
 			tc.change(rel)
-			if err := mapping.refresh("public.outbox", fields, rel); err == nil || !strings.Contains(err.Error(), tc.want) {
+			if err := mapping.refreshMapping("public.outbox", fields, rel); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("unexpected error %v", err)
 			}
-			if _, err := mapping.project(insert); err == nil {
+			if _, err := mapping.projectRow(insert); err == nil {
 				t.Fatal("reused stale mapping")
 			}
 		})
@@ -96,24 +96,24 @@ func TestMappingFailsClosed(t *testing.T) {
 }
 
 func TestMappingIsolationAndNulls(t *testing.T) {
-	rel, insert := mappingFixture()
+	rel, insert := createMappingFixture()
 	var mapping, fresh columnMapping
-	fields := customFields()
+	fields := buildCustomFields()
 	fields.Headers = "meta"
-	if err := mapping.refresh("public.outbox", fields, rel); err != nil {
+	if err := mapping.refreshMapping("public.outbox", fields, rel); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fresh.project(insert); err == nil {
+	if _, err := fresh.projectRow(insert); err == nil {
 		t.Fatal("fresh stream reused metadata")
 	}
 	insert.Tuple.Columns[8].DataType = 'n'
 	insert.Tuple.Columns[1].Data = []byte{}
-	row, err := mapping.project(insert)
+	row, err := mapping.projectRow(insert)
 	if err != nil || row.Headers != nil || row.Payload == nil {
 		t.Fatalf("lost null or empty value: %v", err)
 	}
 	insert.RelationID++
-	if _, err := mapping.project(insert); err == nil {
+	if _, err := mapping.projectRow(insert); err == nil {
 		t.Fatal("accepted unknown relation")
 	}
 }

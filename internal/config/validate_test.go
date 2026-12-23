@@ -8,10 +8,10 @@ import (
 	"github.com/vietthanh1999/cdcenter/internal/config"
 )
 
-func exampleConfig(t *testing.T) *config.Config {
+func loadExampleConfig(t *testing.T) *config.Config {
 	t.Helper()
 	t.Setenv("POSTGRES_DSN", "postgres://user:private-value@localhost/commerce")
-	cfg, err := config.Load("../../configs/example.yaml")
+	cfg, err := config.LoadConfig("../../configs/example.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -19,8 +19,8 @@ func exampleConfig(t *testing.T) *config.Config {
 }
 
 func TestValidateExample(t *testing.T) {
-	cfg := exampleConfig(t)
-	if err := cfg.Validate(); err != nil {
+	cfg := loadExampleConfig(t)
+	if err := cfg.ValidateConfig(); err != nil {
 		t.Fatal(err)
 	}
 	second := cfg.Connectors[0]
@@ -36,7 +36,7 @@ func TestValidateExample(t *testing.T) {
 	cfg.Connectors = append(cfg.Connectors, second)
 	for _, metrics := range []config.Metrics{{}, {Enabled: true, Port: 1}, {Enabled: true, Port: 65535}} {
 		cfg.Metrics = metrics
-		if err := cfg.Validate(); err != nil {
+		if err := cfg.ValidateConfig(); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -78,9 +78,9 @@ func TestValidateConnector(t *testing.T) {
 		{"delivery.guarantee", func(c *config.Connector) { c.Delivery.Guarantee = "exactly_once" }},
 	} {
 		t.Run(tc.field, func(t *testing.T) {
-			cfg := exampleConfig(t)
+			cfg := loadExampleConfig(t)
 			tc.change(&cfg.Connectors[0])
-			checkInvalid(t, cfg, "connectors[0]."+tc.field)
+			checkInvalidConfig(t, cfg, "connectors[0]."+tc.field)
 		})
 	}
 }
@@ -106,16 +106,16 @@ func TestValidateConfig(t *testing.T) {
 		{"large port", "metrics.port", func(cfg *config.Config) { cfg.Metrics.Port = 65536 }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := exampleConfig(t)
+			cfg := loadExampleConfig(t)
 			tc.change(cfg)
-			checkInvalid(t, cfg, tc.field)
+			checkInvalidConfig(t, cfg, tc.field)
 		})
 	}
 }
 
-func checkInvalid(t *testing.T, cfg *config.Config, path string) {
+func checkInvalidConfig(t *testing.T, cfg *config.Config, path string) {
 	t.Helper()
-	err := cfg.Validate()
+	err := cfg.ValidateConfig()
 	if err == nil || !strings.HasPrefix(err.Error(), path+":") {
 		t.Fatalf("expected validation error at %s, got %v", path, err)
 	}

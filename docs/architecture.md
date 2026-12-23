@@ -27,6 +27,7 @@ The current executable validates configuration and exits. The entry point constr
 | [dev](../dev) | Local database initialization and the rollback check for [Compose](../compose.yaml) |
 | [examples/sql](../examples/sql) | Application SQL shared by the guide and the rollback check |
 | [tests/capture](../tests/capture) | Exercises the PostgreSQL adapter from committed writes through domain events in an isolated Testcontainers database |
+| [tests/naming](../tests/naming) | Enforces the Go function and method naming rule across source and tests |
 | [tests/docs](../tests/docs) | Cross-package checks for published documentation |
 
 ### Planned relay packages
@@ -77,7 +78,7 @@ The [slot adapter](../internal/source/postgres/slot.go) separates first setup fr
 | Operation | Missing slot | Existing slot |
 | --- | --- | --- |
 | `Connections.EnsureSlot` during initial provisioning | Create a persistent logical slot with `pglogrepl` and `pgoutput` on the replication session, without exporting a snapshot. Recheck the catalog. | Validate and return the saved position. |
-| `Connections.SlotPosition` during recovery | Return `ErrSlotMissing`. Stop and reconcile history. | Validate and return the saved position. |
+| `Connections.ReadSlotPosition` during recovery | Return `ErrSlotMissing`. Stop and reconcile history. | Validate and return the saved position. |
 
 Both operations read [pg_replication_slots](https://www.postgresql.org/docs/17/view-pg-replication-slots.html) on the SQL session. The return value is `confirmed_flush_lsn`, the consumer’s confirmed position. PostgreSQL uses `restart_lsn` to track WAL retention. The adapter never advances, drops or resets a slot.
 
@@ -87,7 +88,7 @@ Both operations read [pg_replication_slots](https://www.postgresql.org/docs/17/v
 
 ## Logical replication stream
 
-[Connections.ReadStream](../internal/source/postgres/stream.go) reads one existing slot and one publication on the dedicated replication session. Before starting, verify the insert-only publication and provision the slot if this is the first deployment. The reader calls `SlotPosition` and starts [logical replication](https://www.postgresql.org/docs/17/protocol-replication.html) at the saved `confirmed_flush_lsn`. A missing or incompatible slot stops startup.
+[Connections.ReadStream](../internal/source/postgres/stream.go) reads one existing slot and one publication on the dedicated replication session. Before starting, verify the insert-only publication and provision the slot if this is the first deployment. The reader calls `ReadSlotPosition` and starts [logical replication](https://www.postgresql.org/docs/17/protocol-replication.html) at the saved `confirmed_flush_lsn`. A missing or incompatible slot stops startup.
 
 The reader requests `pgoutput` protocol version 1. It passes each WAL frame to a synchronous handler in receive order. The handler owns the copied payload and must return promptly and honor cancellation. While it runs, the reader cannot process another frame or answer a keepalive. The [decoder](#pgoutput-decoding) consumes these frames in order. The [transaction reader](#transaction-buffering) groups mapped inserts by commit boundary.
 

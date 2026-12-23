@@ -20,7 +20,7 @@ import (
 
 const root = "../.."
 
-func read(t *testing.T, path string) string {
+func readFile(t *testing.T, path string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(root, path))
 	if err != nil {
@@ -29,9 +29,9 @@ func read(t *testing.T, path string) string {
 	return string(b)
 }
 
-func block(t *testing.T, file, language string) string {
+func readBlock(t *testing.T, file, language string) string {
 	t.Helper()
-	_, body, ok := strings.Cut(read(t, file), "```"+language+"\n")
+	_, body, ok := strings.Cut(readFile(t, file), "```"+language+"\n")
 	code, _, found := strings.Cut(body, "\n```")
 	if !ok || !found {
 		t.Fatalf("missing %s block in %s", language, file)
@@ -42,7 +42,7 @@ func block(t *testing.T, file, language string) string {
 func TestCLIExample(t *testing.T) {
 	t.Setenv("POSTGRES_DSN", "postgres://localhost/commerce")
 	const guide = "docs/development.md"
-	_, command, ok := strings.Cut(block(t, guide, "sh"), "./bin/cdc ")
+	_, command, ok := strings.Cut(readBlock(t, guide, "sh"), "./bin/cdc ")
 	if !ok {
 		t.Fatal("expected a ./bin/cdc invocation in the development guide")
 	}
@@ -52,38 +52,38 @@ func TestCLIExample(t *testing.T) {
 	}
 	args[2] = filepath.Join(root, args[2])
 	var out bytes.Buffer
-	cmd := cli.NewRootCommand(slog.New(slog.DiscardHandler))
+	cmd := cli.BuildRootCommand(slog.New(slog.DiscardHandler))
 	cmd.SetArgs(args)
 	cmd.SetOut(&out)
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	if want := block(t, guide, "text") + "\n"; out.String() != want {
+	if want := readBlock(t, guide, "text") + "\n"; out.String() != want {
 		t.Fatalf("CLI output %q differs from documented %q", out.String(), want)
 	}
 }
 
 func TestConfigReference(t *testing.T) {
 	fields := map[string]bool{}
-	var collect func(reflect.Type, string)
-	collect = func(typ reflect.Type, prefix string) {
+	var collectFields func(reflect.Type, string)
+	collectFields = func(typ reflect.Type, prefix string) {
 		for i := 0; i < typ.NumField(); i++ {
 			f := typ.Field(i)
 			name := prefix + strings.Split(f.Tag.Get("yaml"), ",")[0]
 			switch f.Type.Kind() {
 			case reflect.Struct:
-				collect(f.Type, name+".")
+				collectFields(f.Type, name+".")
 			default:
 				fields[name] = true
 				if f.Type == reflect.TypeOf([]config.Connector{}) {
-					collect(f.Type.Elem(), "")
+					collectFields(f.Type.Elem(), "")
 				}
 			}
 		}
 	}
-	collect(reflect.TypeOf(config.Config{}), "")
+	collectFields(reflect.TypeOf(config.Config{}), "")
 	rows := regexp.MustCompile("(?m)^\\| `([a-z0-9_.]+)` \\|")
-	for _, m := range rows.FindAllStringSubmatch(read(t, "docs/configuration.md"), -1) {
+	for _, m := range rows.FindAllStringSubmatch(readFile(t, "docs/configuration.md"), -1) {
 		if !fields[m[1]] {
 			t.Errorf("unknown or duplicate field %s", m[1])
 		}
@@ -96,7 +96,7 @@ func TestConfigReference(t *testing.T) {
 
 func TestArchitecture(t *testing.T) {
 	const file = "docs/architecture.md"
-	example := block(t, file, "json")
+	example := readBlock(t, file, "json")
 	var event outbox.Event
 	decoder := json.NewDecoder(strings.NewReader(example))
 	decoder.DisallowUnknownFields()
@@ -106,10 +106,10 @@ func TestArchitecture(t *testing.T) {
 	if err := decoder.Decode(&event); err != nil {
 		t.Fatalf("Kafka example differs from the event model: %v", err)
 	}
-	if err := event.Validate(); err != nil {
+	if err := event.ValidateEvent(); err != nil {
 		t.Fatalf("invalid Kafka event: %v", err)
 	}
-	guide := read(t, file)
+	guide := readFile(t, file)
 	cmd := exec.Command("go", "list", "-f", "{{.Dir}}", "./cmd/...", "./internal/...")
 	cmd.Dir = root
 	// On a cold module cache, go list writes download progress to stderr.
@@ -135,7 +135,7 @@ func TestArchitecture(t *testing.T) {
 }
 
 func TestLocalLinks(t *testing.T) {
-	files := []string{"README.md", "CONTRIBUTING.md", "ROADMAP.md", "AGENTS.md", ".agents/README.md"}
+	files := []string{"README.md", "CONTRIBUTING.md", "ROADMAP.md", "AGENTS.md", ".agents/README.md", ".agents/skills/go-function-naming/SKILL.md"}
 	err := filepath.WalkDir(filepath.Join(root, "docs"), func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -156,7 +156,7 @@ func TestLocalLinks(t *testing.T) {
 	heading := regexp.MustCompile(`(?m)^#+ (.+)$`)
 	punctuation := regexp.MustCompile(`[^a-z0-9 _-]`)
 	for _, file := range files {
-		for _, m := range link.FindAllStringSubmatch(read(t, file), -1) {
+		for _, m := range link.FindAllStringSubmatch(readFile(t, file), -1) {
 			if strings.Contains(m[1], "://") {
 				continue
 			}
@@ -173,7 +173,7 @@ func TestLocalLinks(t *testing.T) {
 				continue
 			}
 			found := false
-			for _, h := range heading.FindAllStringSubmatch(read(t, target), -1) {
+			for _, h := range heading.FindAllStringSubmatch(readFile(t, target), -1) {
 				slug := punctuation.ReplaceAllString(strings.ToLower(h[1]), "")
 				if strings.ReplaceAll(slug, " ", "-") == anchor {
 					found = true
@@ -189,20 +189,20 @@ func TestLocalLinks(t *testing.T) {
 
 func TestReadmeExamples(t *testing.T) {
 	for _, lang := range []string{"sh", "text"} {
-		if block(t, "README.md", lang) != block(t, "docs/development.md", lang) {
+		if readBlock(t, "README.md", lang) != readBlock(t, "docs/development.md", lang) {
 			t.Errorf("README %s example differs from the tested CLI guide", lang)
 		}
 	}
 
 	t.Setenv("POSTGRES_DSN", "postgres://localhost/commerce")
-	cfg, err := config.Load(filepath.Join(root, "configs/example.yaml"))
+	cfg, err := config.LoadConfig(filepath.Join(root, "configs/example.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	template := cfg.Connectors[0].Sink.TopicTemplate
 	topic := strings.Replace(template, "{{aggregate_type}}", "order", 1)
 	for _, path := range []string{"README.md", "docs/configuration.md", "docs/architecture.md", "docs/images/outbox-relay.svg"} {
-		if !strings.Contains(read(t, path), topic) {
+		if !strings.Contains(readFile(t, path), topic) {
 			t.Errorf("%s must show the example topic %q", path, topic)
 		}
 	}

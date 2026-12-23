@@ -7,9 +7,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// NewRootCommand returns a fresh command tree for one invocation.
-func NewRootCommand(logger *slog.Logger) *cobra.Command {
-	run := newRunCommand(logger)
+// BuildRootCommand returns a fresh command tree for one invocation.
+func BuildRootCommand(logger *slog.Logger) *cobra.Command {
+	run := buildRunCommand(logger)
 	root := &cobra.Command{
 		Use:           "cdc",
 		Short:         "CDCenter transactional outbox relay for PostgreSQL and Kafka",

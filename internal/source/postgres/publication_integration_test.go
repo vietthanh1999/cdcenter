@@ -15,11 +15,11 @@ import (
 
 const fixtureOutboxTable = "public.outbox_events"
 
-func publicationSession(t *testing.T) (*Connections, string) {
+func openPublicationSession(t *testing.T) (*Connections, string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	c, err := Open(ctx, composeDSN(t))
+	c, err := OpenSessions(ctx, getComposeDSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +27,7 @@ func publicationSession(t *testing.T) (*Connections, string) {
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		defer c.Close(ctx)
+		defer c.CloseSessions(ctx)
 		if _, err := c.sql.Exec(ctx, "RESET ROLE"); err != nil {
 			t.Error(err)
 			return
@@ -40,7 +40,7 @@ func publicationSession(t *testing.T) (*Connections, string) {
 }
 
 func TestPublicationCreateAndReuse(t *testing.T) {
-	c, name := publicationSession(t)
+	c, name := openPublicationSession(t)
 	ctx := t.Context()
 	if err := c.EnsurePublication(ctx, name, fixtureOutboxTable); err != nil {
 		t.Fatal(err)
@@ -79,7 +79,7 @@ func TestPublicationRejectsIncompatibleScope(t *testing.T) {
 		{"truncate", "TABLE public.outbox_events", "insert,truncate"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c, name := publicationSession(t)
+			c, name := openPublicationSession(t)
 			ctx := t.Context()
 			stmt := "CREATE PUBLICATION " + pgx.Identifier{name}.Sanitize() + " FOR " + tc.scope + " WITH (publish = '" + tc.ops + "')"
 			if _, err := c.sql.Exec(ctx, stmt); err != nil {
@@ -95,7 +95,7 @@ func TestPublicationRejectsIncompatibleScope(t *testing.T) {
 }
 
 func TestPublicationCreateErrors(t *testing.T) {
-	c, name := publicationSession(t)
+	c, name := openPublicationSession(t)
 	ctx := t.Context()
 	if err := c.EnsurePublication(ctx, name, "public."+name); err == nil || !strings.Contains(err.Error(), "does not exist") {
 		t.Fatalf("expected missing table error, got %v", err)
@@ -113,7 +113,7 @@ func TestPublicationCreateErrors(t *testing.T) {
 }
 
 func TestPublicationRollsBackImplicitPartitions(t *testing.T) {
-	c, name := publicationSession(t)
+	c, name := openPublicationSession(t)
 	ctx := t.Context()
 	table := pgx.Identifier{"public", name}.Sanitize()
 	if _, err := c.sql.Exec(ctx, "CREATE TABLE "+table+" (id int) PARTITION BY RANGE (id)"); err != nil {

@@ -26,7 +26,7 @@ The [CI workflow](../.github/workflows/ci.yml) runs on branch pushes and pull re
 | Formatting | `make fmt-check` |
 | Module consistency | `make modules` |
 | Go vet | `make vet` |
-| Staticcheck | `make lint` |
+| Naming and Staticcheck | `make lint` |
 | Tests | `make test` |
 | Build CLI | `make build` |
 
@@ -37,6 +37,7 @@ The [documentation workflow](../.github/workflows/docs.yml) also runs `make docs
 | Command | Purpose |
 | --- | --- |
 | `make check` | Run the six Go job steps, including the documentation tests. |
+| `make lint` | Check [Go function names](../CONTRIBUTING.md#go-function-names) and run Staticcheck. |
 | `make fmt` | Format Go sources. |
 | `make race` | Run the Go race detector. |
 | `make docs-check` | Run documentation tests without cached results. |
@@ -70,7 +71,7 @@ The [publication tests](../internal/source/postgres/publication_integration_test
 
 The [stream tests](../internal/source/postgres/stream_integration_test.go) commit a uniquely marked outbox insert before starting the reader and verify the insert arrives from the saved position. A separate idle reader uses a two-second sender timeout. The test advances the server WAL end without publishing an event, observes the reply in `pg_stat_replication`, cancels the reader and verifies slot release with unchanged progress. The timeout applies only to the test sessions.
 
-The [decoder integration test](../internal/source/postgres/decoder_integration_test.go) writes two outbox rows in one transaction and checks both inserts in order, SQL nulls, commit positions and unchanged slot progress. The [wire fixtures](../internal/source/postgres/decoder_test.go) also cover relation changes, unrelated tables, non-insert operations and malformed messages. Run the decoder fuzz test without Docker with `go test -run '^$' -fuzz '^FuzzDecode$' -fuzztime=5s ./internal/source/postgres`.
+The [decoder integration test](../internal/source/postgres/decoder_integration_test.go) writes two outbox rows in one transaction and checks both inserts in order, SQL nulls, commit positions and unchanged slot progress. The [wire fixtures](../internal/source/postgres/decoder_test.go) also cover relation changes, unrelated tables, non-insert operations and malformed messages. Run the decoder fuzz test without Docker with `go test -run '^$' -fuzz '^FuzzDecoder$' -fuzztime=5s ./internal/source/postgres`.
 
 The [mapping integration test](../internal/source/postgres/mapping_integration_test.go) creates an isolated table with custom names and a different column order. It adds an unrelated column, then renames the mapped payload column. The first two transactions reach the handler. The third stops at the missing column, and the slot retains its original position. [Unit tests](../internal/source/postgres/mapping_test.go) also cover reordering, type errors, null values and cache isolation.
 

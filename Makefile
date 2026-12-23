@@ -24,6 +24,7 @@ vet:
 	go vet ./...
 
 lint:
+	go test -count=1 ./tests/naming
 	go run honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) ./...
 
 modules:

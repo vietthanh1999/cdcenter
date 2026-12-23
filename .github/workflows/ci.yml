@@ -24,7 +24,7 @@ jobs:
         run: make modules
       - name: Go vet
         run: make vet
-      - name: Staticcheck
+      - name: Naming and Staticcheck
         run: make lint
       - name: Tests
         run: make test

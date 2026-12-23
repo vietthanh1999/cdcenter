@@ -47,7 +47,7 @@ func (c *Connections) ReadTransactions(ctx context.Context, source config.Source
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		tx, err := buffer.consume(msg)
+		tx, err := buffer.consumeMessage(msg)
 		if err != nil || tx == nil {
 			return err
 		}
@@ -62,37 +62,37 @@ type transactionBuffer struct {
 	bytes  int64
 }
 
-func (b *transactionBuffer) consume(msg MappedMessage) (*Transaction, error) {
+func (b *transactionBuffer) consumeMessage(msg MappedMessage) (*Transaction, error) {
 	switch {
 	case msg.Begin != nil && b.begin == nil:
 		b.begin = msg.Begin
 	case msg.Insert != nil && b.begin != nil:
-		size := msg.Insert.valueBytes()
+		size := msg.Insert.countValueBytes()
 		if len(b.rows) >= b.limits.MaxRows || size > b.limits.MaxBytes-b.bytes {
-			b.reset()
+			b.resetBuffer()
 			return nil, ErrTransactionLimit
 		}
 		b.rows = append(b.rows, *msg.Insert)
 		b.bytes += size
 	case msg.Commit != nil && b.begin != nil && msg.Commit.CommitLSN == b.begin.FinalLSN:
 		tx := Transaction{XID: b.begin.Xid, EndLSN: msg.Commit.TransactionEndLSN, CommitTime: msg.Commit.CommitTime, Rows: b.rows}
-		b.reset()
+		b.resetBuffer()
 		if len(tx.Rows) > 0 {
 			return &tx, nil
 		}
 	default:
-		b.reset()
+		b.resetBuffer()
 		return nil, errors.New("postgres: inconsistent transaction sequence")
 	}
 	return nil, nil
 }
 
-func (b *transactionBuffer) reset() {
+func (b *transactionBuffer) resetBuffer() {
 	// Detach the slice so subsequent inserts cannot overwrite a released batch.
 	*b = transactionBuffer{limits: b.limits}
 }
 
-func (r *OutboxRow) valueBytes() int64 {
+func (r *OutboxRow) countValueBytes() int64 {
 	var total int64
 	for _, value := range [][]byte{r.ID, r.AggregateType, r.AggregateID, r.EventType, r.EventVersion, r.Payload, r.Timestamp, r.Headers} {
 		total += int64(len(value))

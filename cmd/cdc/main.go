@@ -11,11 +11,11 @@ import (
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(runCLI(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-func run(args []string, stdout, stderr io.Writer) int {
-	cmd := cli.NewRootCommand(observability.NewLogger(stderr))
+func runCLI(args []string, stdout, stderr io.Writer) int {
+	cmd := cli.BuildRootCommand(observability.CreateLogger(stderr))
 	cmd.SetArgs(args)
 	cmd.SetOut(stdout)
 	cmd.SetErr(stderr)
