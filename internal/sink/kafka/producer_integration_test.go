@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"reflect"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/vietthanh1999/cdconnector/internal/config"
 	"github.com/vietthanh1999/cdconnector/internal/outbox"
+	"github.com/vietthanh1999/cdconnector/internal/relay"
 )
 
 func TestProducerDelivery(t *testing.T) {
@@ -78,32 +80,44 @@ func TestProducerDelivery(t *testing.T) {
 			Payload: []byte(`{"status":"shipped"}`),
 		},
 	}
-	results := make(chan error, len(events))
-	for _, event := range events {
-		if err := producer.PublishEvent(ctx, event, func(err error) { results <- err }); err != nil {
-			t.Fatal(err)
-		}
+	source := relay.TransactionRef{Connector: "orders", XID: 42, EndLSN: 120}
+	attempt, err := relay.SubmitTransaction(ctx, producer, source, events)
+	if err != nil {
+		t.Fatal(err)
 	}
+	results, err := attempt.WaitForDelivery(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkDeliveredRows(t, source, events, results)
+
+	// A valid prefix can reach Kafka even when JSON encoding rejects the next row.
+	partial := relay.TransactionRef{Connector: "orders", XID: 43, EndLSN: 140}
+	invalid := events[1]
+	invalid.Payload = []byte("{")
+	partialDelivery, submitErr := relay.SubmitTransaction(ctx, producer, partial, []outbox.Event{events[0], invalid, events[1]})
+	if submitErr == nil {
+		t.Fatal("invalid JSON accepted")
+	}
+	prefix, err := partialDelivery.WaitForDelivery(ctx)
+	if !errors.Is(err, submitErr) {
+		t.Fatalf("lost submission error: %v", err)
+	}
+	checkDeliveredRows(t, partial, events[:1], prefix)
+
+	expectedRecords := append(events, events[0])
 	if err := producer.CloseSink(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(results) != len(events) {
-		t.Fatalf("got %d callbacks at close", len(results))
-	}
-	for range events {
-		if err := <-results; err != nil {
-			t.Fatal(err)
-		}
-	}
 	var records []*kgo.Record
-	for len(records) < len(events) {
+	for len(records) < len(expectedRecords) {
 		fetches := consumer.PollFetches(ctx)
 		if errs := fetches.Errors(); len(errs) > 0 {
 			t.Fatal(errs)
 		}
 		records = append(records, fetches.Records()...)
 	}
-	if len(records) != len(events) {
+	if len(records) != len(expectedRecords) {
 		t.Fatalf("received %d records", len(records))
 	}
 	for i, record := range records {
@@ -113,13 +127,13 @@ func TestProducerDelivery(t *testing.T) {
 		if err := decoder.Decode(&got); err != nil {
 			t.Fatal(err)
 		}
-		want := events[i]
+		want := expectedRecords[i]
 		want.Headers = nil
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("record %d: unexpected envelope %s", i, record.Value)
 		}
 		var headers []kgo.RecordHeader
-		if i == 0 {
+		if len(expectedRecords[i].Headers) > 0 {
 			headers = []kgo.RecordHeader{{Key: "correlation_id", Value: []byte("checkout-42")}, {Key: "trace", Value: []byte("đơn")}}
 		}
 		if len(record.Headers) != len(headers) || len(headers) > 0 && !reflect.DeepEqual(record.Headers, headers) {
@@ -127,6 +141,19 @@ func TestProducerDelivery(t *testing.T) {
 		}
 		if record.Topic != topic || record.Partition != records[0].Partition || string(record.Key) != "1001" {
 			t.Fatalf("record %d: topic=%s partition=%d key=%q value=%q", i, record.Topic, record.Partition, record.Key, record.Value)
+		}
+	}
+}
+
+func checkDeliveredRows(t *testing.T, source relay.TransactionRef, events []outbox.Event, results []relay.DeliveryResult) {
+	t.Helper()
+	if len(results) != len(events) {
+		t.Fatalf("got %d reports for %d accepted events", len(results), len(events))
+	}
+	for i, result := range results {
+		want := relay.DeliveryResult{Transaction: source, Index: i, EventID: events[i].ID}
+		if result != want {
+			t.Fatalf("row %d: got %+v, want %+v", i, result, want)
 		}
 	}
 }

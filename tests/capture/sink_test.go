@@ -45,17 +45,18 @@ func checkSinkDelivery(t *testing.T, connector string, batch postgres.EventBatch
 	t.Helper()
 	sink := new(recordingSink)
 	source := relay.TransactionRef{Connector: connector, XID: batch.XID, EndLSN: uint64(batch.EndLSN)}
-	var results []relay.DeliveryResult
-	n, err := relay.PublishBatch(t.Context(), sink, source, batch.Events, func(r relay.DeliveryResult) {
-		results = append(results, r)
-	})
-	if err != nil || n != len(batch.Events) {
-		t.Fatalf("accepted %d events: %v", n, err)
+	attempt, err := relay.SubmitTransaction(t.Context(), sink, source, batch.Events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	results, err := attempt.WaitForDelivery(t.Context())
+	if err != nil {
+		t.Fatal(err)
 	}
 	if err := sink.CloseSink(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(sink.events, batch.Events) || len(results) != n {
+	if !reflect.DeepEqual(sink.events, batch.Events) || len(results) != len(batch.Events) {
 		t.Fatal("committed events or delivery results differ")
 	}
 	for i, result := range results {

@@ -1,6 +1,6 @@
 # CDConnector architecture
 
-**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract). The [Kafka producer](#kafka-producer) routes events by aggregate type and keys them by aggregate ID. The default encoder emits JSON. Avro and delivery-based checkpoints remain on the [roadmap](../ROADMAP.md).
+**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract) and [tracks transaction delivery](#transaction-delivery). The [Kafka producer](#kafka-producer) routes events by aggregate type and keys them by aggregate ID. The default encoder emits JSON. Avro and delivery-based checkpoints remain on the [roadmap](../ROADMAP.md).
 
 ## Responsibilities
 
@@ -23,7 +23,7 @@ The current executable validates configuration and exits. The entry point constr
 | [internal/config](../internal/config) | Typed YAML settings, environment expansion and local validation |
 | [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput, maps columns and buffers rows until commit |
 | [internal/outbox](../internal/outbox) | Defines the application event, validates the envelope and parses optional headers |
-| [internal/relay](../internal/relay) | Defines the sink interface, submits committed batches and correlates delivery results |
+| [internal/relay](../internal/relay) | Defines the sink interface, submits committed batches and tracks per-record and transaction outcomes |
 | [internal/encoding](../internal/encoding) | Selects the value encoder and serializes the event envelope as JSON |
 | [internal/routing](../internal/routing) | Parses topic templates and resolves Kafka topic names and record keys from logical aggregate fields |
 | [internal/sink/kafka](../internal/sink/kafka) | Routes events, maps headers, sends records with franz-go and reports delivery outcomes |
@@ -177,6 +177,22 @@ For example, if a sink accepts two events and rejects the third, `PublishBatch` 
 
 The [sink tests](../internal/relay/sink_test.go) exercise this contract without Kafka. A [recording sink](../tests/capture/sink_test.go) also receives committed events from the PostgreSQL capture test. The [Kafka check](development.md#kafka-producer-check) exercises broker delivery independently.
 
+## Transaction delivery
+
+[`relay.SubmitTransaction`](../internal/relay/delivery.go) wraps `PublishBatch` and returns a separate handle for each attempt. A nil submission error means every row was accepted. Kafka can still fail delivery. The handle remains valid when submission stops early.
+
+Call `WaitForDelivery(ctx)` on the handle even after a submission error. It waits for every accepted row, returns one result per accepted row in source order and combines any submission and delivery errors. Only a nil wait error confirms the entire transaction. A canceled wait returns a context error without a partial success report. Wait again with a fresh context before retrying.
+
+| Situation | Outcome |
+| --- | --- |
+| A callback arrives inline or out of order | The relay records its original zero-based row index. Repeated event IDs are safe across attempts. |
+| A callback repeats while another is missing | The first result for that row stands. The transaction stays pending. |
+| Routing, encoding or schema lookup fails | Submission stops before enqueueing the failed row. It receives no callback. Earlier accepted rows can still reach Kafka. |
+| A broker rejects one record | The wait returns an error even if every other callback succeeds. A successful flush cannot reverse the failure. |
+| A later transaction succeeds first | Its result belongs only to that attempt. [Checkpoint coordination](#checkpoints-and-recovery) remains planned. |
+
+Keep event data immutable until the accepted callbacks finish. A retry can duplicate an earlier successful record. Consumers should deduplicate by event ID. The encoder path propagates errors without a fallback. Real Schema Registry lookups depend on the planned Avro work.
+
 ## Kafka producer
 
 [OpenProducer](../internal/sink/kafka/producer.go) checks the [topic template](configuration.md#topic-naming) and transport settings, then pings the configured brokers with a five-second deadline or the caller’s earlier deadline. Startup failure closes the client. The CLI still runs offline.
@@ -248,7 +264,7 @@ Validate schema compatibility before deployment and retain mappings and schemas 
 
 ## Checkpoints and recovery
 
-A log sequence number (LSN) marks a WAL position. Advance feedback only through the contiguous prefix of fully acknowledged transactions. If transaction 104 completes while 103 is pending, keep progress at 102 until every record in 103 succeeds.
+A log sequence number (LSN) marks a WAL position. Transaction delivery currently leaves PostgreSQL feedback unchanged. The planned checkpoint manager will advance feedback only through the contiguous prefix of fully acknowledged transactions. If transaction 104 completes while 103 is pending, keep progress at 102 until every record in 103 succeeds.
 
 ![Example checkpoint positions](images/checkpoint.svg)
 

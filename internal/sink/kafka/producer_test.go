@@ -12,6 +12,8 @@ import (
 
 	"github.com/vietthanh1999/cdconnector/internal/config"
 	"github.com/vietthanh1999/cdconnector/internal/outbox"
+	"github.com/vietthanh1999/cdconnector/internal/relay"
+	"github.com/vietthanh1999/cdconnector/internal/routing"
 )
 
 func buildConfig(addr string) config.Sink {
@@ -24,7 +26,7 @@ func encodeValue(_ context.Context, _ string, event outbox.Event) ([]byte, error
 	return event.Payload, nil
 }
 
-func TestProducerFailure(t *testing.T) {
+func TestUnavailableBrokerFailsStartupAndDelivery(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -48,25 +50,24 @@ func TestProducerFailure(t *testing.T) {
 	}
 	p := &Producer{client: client, encodeValue: encodeValue}
 	defer p.CloseSink(ctx)
-	results := make(chan error, 2)
-	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "order", AggregateID: "1001"}, func(err error) { results <- err }); err != nil {
+	source := relay.TransactionRef{Connector: "orders", XID: 42, EndLSN: 120}
+	event := outbox.Event{ID: "paid", AggregateType: "order", AggregateID: "1001"}
+	attempt, err := relay.SubmitTransaction(ctx, p, source, []outbox.Event{event})
+	if err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case err := <-results:
-		if !errors.Is(err, kgo.ErrRecordTimeout) {
-			t.Fatalf("delivery error = %v", err)
-		}
-	case <-ctx.Done():
-		t.Fatal("delivery did not time out")
+	results, err := attempt.WaitForDelivery(ctx)
+	if !errors.Is(err, kgo.ErrRecordTimeout) || len(results) != 1 {
+		t.Fatalf("expected one timed-out delivery, got %v, error %v", results, err)
+	}
+	result := results[0]
+	if !errors.Is(result.Err, kgo.ErrRecordTimeout) || result.Transaction != source || result.EventID != event.ID {
+		t.Fatalf("delivery results %v, error %v", results, err)
 	}
 	for range 2 {
 		if err := p.CloseSink(ctx); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if len(results) != 0 {
-		t.Fatal("duplicate completion")
 	}
 	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "order", AggregateID: "1001"}, func(error) { t.Error("unexpected callback") }); !errors.Is(err, kgo.ErrClientClosed) {
 		t.Fatal(err)
@@ -172,5 +173,40 @@ func TestProducerPartitionKey(t *testing.T) {
 	cfg.PartitionKey = "event_id"
 	if _, err := OpenProducer(t.Context(), cfg, config.Serialization{}); err == nil || !strings.Contains(err.Error(), "sink.partition_key") {
 		t.Fatalf("expected partition key error, got %v", err)
+	}
+}
+
+func TestSchemaLookupFailureStopsSubmissionBeforeEnqueue(t *testing.T) {
+	cfg := buildConfig("127.0.0.1:1")
+	client, err := createProducer(cfg, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	topics, err := routing.ParseTopicTemplate(cfg.TopicTemplate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lookupErr := errors.New("schema unavailable")
+	calls := 0
+	resolveSchema := func(_ context.Context, topic string, event outbox.Event) ([]byte, error) {
+		calls++
+		if topic != "test.order.events.v1" || event.ID != "paid" {
+			t.Fatalf("unexpected lookup for %s on %s", event.ID, topic)
+		}
+		return nil, lookupErr
+	}
+	producer := &Producer{client: client, topics: topics, encodeValue: resolveSchema}
+	events := []outbox.Event{
+		{ID: "paid", AggregateType: "order", AggregateID: "1001"},
+		{ID: "skipped", AggregateType: "order", AggregateID: "1001"},
+	}
+	attempt, err := relay.SubmitTransaction(t.Context(), producer, relay.TransactionRef{}, events)
+	if !errors.Is(err, lookupErr) || calls != 1 || client.BufferedProduceRecords() != 0 {
+		t.Fatalf("lookup calls %d, buffered %d, error %v", calls, client.BufferedProduceRecords(), err)
+	}
+	results, err := attempt.WaitForDelivery(t.Context())
+	if !errors.Is(err, lookupErr) || len(results) != 0 {
+		t.Fatalf("results %v, error %v", results, err)
 	}
 }

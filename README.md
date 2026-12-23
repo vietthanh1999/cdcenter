@@ -15,7 +15,7 @@
 CDConnector is a Go relay designed to deliver business events from a PostgreSQL outbox to Apache Kafka. The application writes the business change and its event in one transaction. CDConnector reads committed outbox inserts through logical replication, so a failed transaction produces no event.
 
 > [!IMPORTANT]
-> **Early development.** The CLI validates configuration offline and exits. The PostgreSQL adapter [builds committed events](docs/architecture.md#domain-events). The relay can submit them to a [sink](docs/architecture.md#sink-contract) and track individual results. The [Kafka producer](docs/architecture.md#kafka-producer) routes events by [aggregate type](docs/configuration.md#topic-naming) and uses the [aggregate ID as the record key](docs/configuration.md#record-keys). It publishes JSON values with separate Kafka headers. Avro and end-to-end streaming are [planned](ROADMAP.md).
+> **Early development.** The CLI validates configuration offline and exits. The PostgreSQL adapter [builds committed events](docs/architecture.md#domain-events). The relay [tracks delivery per transaction](docs/architecture.md#transaction-delivery) and requires a successful callback for every submitted event. The [Kafka producer](docs/architecture.md#kafka-producer) routes events by [aggregate type](docs/configuration.md#topic-naming) and uses the [aggregate ID as the record key](docs/configuration.md#record-keys). It publishes JSON values with separate Kafka headers. Avro, checkpoint feedback and end-to-end streaming are [planned](ROADMAP.md).
 
 ## Quick start
 
