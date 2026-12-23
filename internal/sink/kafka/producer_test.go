@@ -15,13 +15,13 @@ import (
 )
 
 func buildConfig(addr string) config.Sink {
-	return config.Sink{TopicTemplate: "test.{{aggregate_type}}.events.v1", Brokers: []string{addr}, Producer: config.Producer{
+	return config.Sink{PartitionKey: "aggregate_id", TopicTemplate: "test.{{aggregate_type}}.events.v1", Brokers: []string{addr}, Producer: config.Producer{
 		BatchSize: 131072, Linger: 10 * time.Millisecond, Compression: "zstd", Acks: "all",
 	}}
 }
 
-func buildRecord(_ string, event outbox.Event) (Record, error) {
-	return Record{Key: []byte(event.ID), Value: event.Payload}, nil
+func encodeValue(_ string, event outbox.Event) ([]byte, error) {
+	return event.Payload, nil
 }
 
 func TestProducerFailure(t *testing.T) {
@@ -37,7 +37,7 @@ func TestProducerFailure(t *testing.T) {
 	defer cancel()
 	startup, stop := context.WithTimeout(ctx, 500*time.Millisecond)
 	defer stop()
-	if p, err := OpenProducer(startup, cfg, buildRecord); err == nil || p != nil {
+	if p, err := OpenProducer(startup, cfg, encodeValue); err == nil || p != nil {
 		t.Fatal("unreachable broker passed startup")
 	}
 
@@ -46,10 +46,10 @@ func TestProducerFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &Producer{client: client, buildRecord: buildRecord}
+	p := &Producer{client: client, encodeValue: encodeValue}
 	defer p.CloseSink(ctx)
 	results := make(chan error, 2)
-	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "order"}, func(err error) { results <- err }); err != nil {
+	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "order", AggregateID: "1001"}, func(err error) { results <- err }); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -68,7 +68,7 @@ func TestProducerFailure(t *testing.T) {
 	if len(results) != 0 {
 		t.Fatal("duplicate completion")
 	}
-	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "order"}, func(error) { t.Error("unexpected callback") }); !errors.Is(err, kgo.ErrClientClosed) {
+	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "order", AggregateID: "1001"}, func(error) { t.Error("unexpected callback") }); !errors.Is(err, kgo.ErrClientClosed) {
 		t.Fatal(err)
 	}
 }
@@ -80,27 +80,33 @@ func TestProducerRejections(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
-	p := &Producer{client: client, buildRecord: buildRecord}
+	p := &Producer{client: client, encodeValue: encodeValue}
 	defer p.CloseSink(ctx)
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	completeEvent := func(error) { t.Error("rejected event completed") }
-	if err := p.PublishEvent(cancelled, outbox.Event{AggregateType: "order"}, completeEvent); !errors.Is(err, context.Canceled) {
+	if err := p.PublishEvent(cancelled, outbox.Event{AggregateType: "order", AggregateID: "1001"}, completeEvent); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "order"}, nil); err == nil {
+	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "order", AggregateID: "1001"}, nil); err == nil {
 		t.Fatal("missing callback accepted")
 	}
-	p.buildRecord = func(string, outbox.Event) (Record, error) {
-		t.Fatal("built an invalid route")
-		return Record{}, nil
+	p.encodeValue = func(string, outbox.Event) ([]byte, error) {
+		t.Fatal("encoded an invalid route")
+		return nil, nil
 	}
-	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "bad/name"}, completeEvent); err == nil {
+	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "bad/name", AggregateID: "1001"}, completeEvent); err == nil {
 		t.Fatal("invalid topic accepted")
 	}
+	for _, id := range []string{"", "  ", "\xff"} {
+		event := outbox.Event{ID: "never-use-as-key", AggregateType: "order", AggregateID: id}
+		if err := p.PublishEvent(ctx, event, completeEvent); err == nil || !strings.Contains(err.Error(), "aggregate_id") {
+			t.Errorf("aggregate ID %q: %v", id, err)
+		}
+	}
 	failure := errors.New("encoding failed")
-	p.buildRecord = func(string, outbox.Event) (Record, error) { return Record{}, failure }
-	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "order"}, completeEvent); !errors.Is(err, failure) {
+	p.encodeValue = func(string, outbox.Event) ([]byte, error) { return nil, failure }
+	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "order", AggregateID: "1001"}, completeEvent); !errors.Is(err, failure) {
 		t.Fatal(err)
 	}
 }
@@ -110,9 +116,9 @@ func TestProducerCloseFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &Producer{client: client, buildRecord: buildRecord}
+	p := &Producer{client: client, encodeValue: encodeValue}
 	result := make(chan error, 1)
-	if err := p.PublishEvent(t.Context(), outbox.Event{AggregateType: "order"}, func(err error) { result <- err }); err != nil {
+	if err := p.PublishEvent(t.Context(), outbox.Event{AggregateType: "order", AggregateID: "1001"}, func(err error) { result <- err }); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -155,8 +161,16 @@ func TestProducerConfig(t *testing.T) {
 func TestProducerTopicTemplate(t *testing.T) {
 	cfg := buildConfig("127.0.0.1:1")
 	cfg.TopicTemplate = "{{schema}}.{{table}}"
-	producer, err := OpenProducer(t.Context(), cfg, buildRecord)
+	producer, err := OpenProducer(t.Context(), cfg, encodeValue)
 	if producer != nil || err == nil || !strings.Contains(err.Error(), "sink.topic_template") {
 		t.Fatalf("expected a template error before broker startup, got %v", err)
+	}
+}
+
+func TestProducerPartitionKey(t *testing.T) {
+	cfg := buildConfig("127.0.0.1:1")
+	cfg.PartitionKey = "event_id"
+	if _, err := OpenProducer(t.Context(), cfg, encodeValue); err == nil || !strings.Contains(err.Error(), "sink.partition_key") {
+		t.Fatalf("expected partition key error, got %v", err)
 	}
 }

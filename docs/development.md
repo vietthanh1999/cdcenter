@@ -88,11 +88,11 @@ The [slot tests](../internal/source/postgres/slot_integration_test.go) create un
 
 ## Kafka producer check
 
-Run `make kafka-check` with Docker Compose. The [integration test](../internal/sink/kafka/producer_integration_test.go) creates a temporary single-partition topic, routes an `order` event through a custom template and drains the producer on close. It verifies one successful callback and reads the supplied key and value through an independent consumer. The test deletes its topic. Run `make dev-down` to stop the services.
+Run `make kafka-check` with Docker Compose. The [integration test](../internal/sink/kafka/producer_integration_test.go) creates a temporary topic with three partitions and sends `OrderPaid` and `OrderShipped` with different event IDs through a custom topic template. An independent consumer verifies that both records carry key `1001` and arrive in order on the same partition. The producer drains both callbacks on close. The test deletes its topic. Run `make dev-down` to stop the services.
 
 The target uses `127.0.0.1:29092` by default. Set `CDC_KAFKA_PORT` before starting Compose to change the host port. The example connector’s `kafka:9092` address is for the Compose network.
 
-Run `go test -race -count=1 ./internal/routing ./internal/sink/kafka` without Docker to check custom templates, invalid routes, topic length limits, unreachable brokers, rejected events and canceled shutdown. The documentation tests resolve the example configuration with the same router and compare the topic with the guides and diagram.
+Run `go test -race -count=1 ./internal/routing ./internal/sink/kafka` without Docker to check custom templates, invalid routes, topic length limits, unreachable brokers, rejected events and canceled shutdown. The [PostgreSQL mapping test](../internal/source/postgres/events_integration_test.go) in `make postgres-check` also verifies that a renamed column preserves the original UTF-8 key bytes. The documentation tests resolve the example configuration with the same router and compare the topic with the guides and diagram.
 
 ## Local PostgreSQL and Kafka
 

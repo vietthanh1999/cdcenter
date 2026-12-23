@@ -31,7 +31,7 @@ func TestProducerDelivery(t *testing.T) {
 	}
 	defer consumer.Close()
 	create := kmsg.NewPtrCreateTopicsRequest()
-	create.Topics = []kmsg.CreateTopicsRequestTopic{{Topic: topic, NumPartitions: 1, ReplicationFactor: 1}}
+	create.Topics = []kmsg.CreateTopicsRequestTopic{{Topic: topic, NumPartitions: 3, ReplicationFactor: 1}}
 	response, err := create.RequestWith(ctx, consumer)
 	if err != nil {
 		t.Fatal(err)
@@ -55,36 +55,51 @@ func TestProducerDelivery(t *testing.T) {
 	}()
 	cfg := buildConfig(broker)
 	cfg.TopicTemplate = domain + ".{{aggregate_type}}.events.v1"
-	producer, err := OpenProducer(ctx, cfg, func(resolved string, event outbox.Event) (Record, error) {
+	producer, err := OpenProducer(ctx, cfg, func(resolved string, event outbox.Event) ([]byte, error) {
 		if resolved != topic {
-			t.Fatalf("builder received %q", resolved)
+			t.Fatalf("encoder received %q", resolved)
 		}
-		return Record{Key: []byte("supplied-key"), Value: event.Payload}, nil
+		return event.Payload, nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer producer.CloseSink(ctx)
-	results := make(chan error, 2)
-	const value = `{"status":"paid"}`
-	if err := producer.PublishEvent(ctx, outbox.Event{AggregateType: "order", Payload: []byte(value)}, func(err error) { results <- err }); err != nil {
-		t.Fatal(err)
+	events := []outbox.Event{
+		{ID: "event-1", AggregateType: "order", AggregateID: "1001", EventType: "OrderPaid", Payload: []byte(`{"status":"paid"}`)},
+		{ID: "event-2", AggregateType: "order", AggregateID: "1001", EventType: "OrderShipped", Payload: []byte(`{"status":"shipped"}`)},
+	}
+	results := make(chan error, len(events))
+	for _, event := range events {
+		if err := producer.PublishEvent(ctx, event, func(err error) { results <- err }); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := producer.CloseSink(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(results) != 1 {
+	if len(results) != len(events) {
 		t.Fatalf("got %d callbacks at close", len(results))
 	}
-	if err := <-results; err != nil {
-		t.Fatal(err)
+	for range events {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
 	}
-	fetches := consumer.PollFetches(ctx)
-	if errs := fetches.Errors(); len(errs) > 0 {
-		t.Fatal(errs)
+	var records []*kgo.Record
+	for len(records) < len(events) {
+		fetches := consumer.PollFetches(ctx)
+		if errs := fetches.Errors(); len(errs) > 0 {
+			t.Fatal(errs)
+		}
+		records = append(records, fetches.Records()...)
 	}
-	records := fetches.Records()
-	if len(records) != 1 || records[0].Topic != topic || string(records[0].Key) != "supplied-key" || string(records[0].Value) != value {
-		t.Fatalf("unexpected Kafka records: %v", records)
+	if len(records) != len(events) {
+		t.Fatalf("received %d records", len(records))
+	}
+	for i, record := range records {
+		if record.Topic != topic || record.Partition != records[0].Partition || string(record.Key) != "1001" || string(record.Value) != string(events[i].Payload) {
+			t.Fatalf("record %d: topic=%s partition=%d key=%q value=%q", i, record.Topic, record.Partition, record.Key, record.Value)
+		}
 	}
 }

@@ -15,28 +15,23 @@ import (
 	"github.com/vietthanh1999/cdconnector/internal/routing"
 )
 
-// Record contains the key and value supplied by the caller.
-type Record struct {
-	Key, Value []byte
-}
-
-// RecordBuilder prepares the key and value for a resolved topic. Keep the bytes immutable until completion.
-type RecordBuilder func(topic string, event outbox.Event) (Record, error)
+// ValueEncoder prepares the value for a resolved topic. Keep the bytes immutable until completion.
+type ValueEncoder func(topic string, event outbox.Event) ([]byte, error)
 
 // Producer implements relay.Sink. The caller serializes operations.
 type Producer struct {
 	client      *kgo.Client
 	topics      routing.TopicTemplate
-	buildRecord RecordBuilder
+	encodeValue ValueEncoder
 	closeErr    error
 }
 
 var _ relay.Sink = (*Producer)(nil)
 
 // OpenProducer verifies broker connectivity before accepting events.
-func OpenProducer(ctx context.Context, cfg config.Sink, buildRecord RecordBuilder) (*Producer, error) {
-	if buildRecord == nil {
-		return nil, errors.New("kafka: record builder is required")
+func OpenProducer(ctx context.Context, cfg config.Sink, encodeValue ValueEncoder) (*Producer, error) {
+	if encodeValue == nil {
+		return nil, errors.New("kafka: value encoder is required")
 	}
 	topics, err := routing.ParseTopicTemplate(cfg.TopicTemplate)
 	if err != nil {
@@ -52,7 +47,7 @@ func OpenProducer(ctx context.Context, cfg config.Sink, buildRecord RecordBuilde
 		client.Close()
 		return nil, fmt.Errorf("kafka: ping brokers: %w", err)
 	}
-	return &Producer{client: client, topics: topics, buildRecord: buildRecord}, nil
+	return &Producer{client: client, topics: topics, encodeValue: encodeValue}, nil
 }
 
 func createProducer(cfg config.Sink, timeout time.Duration) (*kgo.Client, error) {
@@ -101,12 +96,16 @@ func (p *Producer) PublishEvent(ctx context.Context, event outbox.Event, complet
 	if err != nil {
 		return err
 	}
-	record, err := p.buildRecord(topic, event)
+	key, err := routing.ResolveKey(event.AggregateID)
 	if err != nil {
-		return fmt.Errorf("kafka: build record: %w", err)
+		return err
+	}
+	value, err := p.encodeValue(topic, event)
+	if err != nil {
+		return fmt.Errorf("kafka: encode value: %w", err)
 	}
 	// TryProduce reports even queue saturation through the promise.
-	msg := &kgo.Record{Topic: topic, Key: record.Key, Value: record.Value}
+	msg := &kgo.Record{Topic: topic, Key: key, Value: value}
 	p.client.TryProduce(ctx, msg, func(_ *kgo.Record, err error) {
 		complete(err)
 	})
