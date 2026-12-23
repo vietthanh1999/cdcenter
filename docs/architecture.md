@@ -21,7 +21,7 @@ The current executable validates configuration and exits. The entry point constr
 | [internal/app](../internal/app) | Startup checks and reporting successful validation after the entire file passes |
 | [internal/observability](../internal/observability) | JSON logger construction with an injected writer |
 | [internal/config](../internal/config) | Typed YAML settings, environment expansion and local validation |
-| [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, and decodes pgoutput transaction boundaries and outbox inserts |
+| [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput and maps outbox columns by name |
 | [configs](../configs) | Example connector configuration shared with the tests |
 | [dev](../dev) | Local database initialization and the rollback check for [Compose](../compose.yaml) |
 | [examples/sql](../examples/sql) | Application SQL shared by the guide and the rollback check |
@@ -33,7 +33,7 @@ Introduce these packages as the corresponding behavior ships. Keep command parsi
 
 | Proposed package | Owns |
 | --- | --- |
-| `internal/outbox` | Mapping outbox columns to the application event contract |
+| `internal/outbox` | Converting mapped rows into application events and validating field values |
 | `internal/relay` | Connector lifecycle, bounded queues, per-aggregate ordering, retries and shutdown |
 | `internal/encoding` | JSON and Avro encoders for a common event, independent of the Kafka producer |
 | `internal/schemaregistry` | External registry client, schema resolution and bounded cache for Avro |
@@ -109,7 +109,17 @@ Relation metadata survives transaction boundaries within a stream. The decoder s
 
 The adapter checks lengths and field tags before parsing. Unknown relation IDs on inserts, inconsistent column counts, invalid transaction boundaries and malformed messages stop the reader. Discard any incomplete transaction on exit. Neither decoding nor observing a commit advances slot progress.
 
-[Column mapping](https://github.com/vietthanh1999/cdcenter/issues/13), [transaction buffering](https://github.com/vietthanh1999/cdcenter/issues/14) and [domain event construction](https://github.com/vietthanh1999/cdcenter/issues/15) remain planned.
+## Outbox column mapping
+
+[Connections.ReadMappedOutbox](../internal/source/postgres/mapping.go) consumes the decoded stream for one connector. The handler receives transaction boundaries and provisional rows. The adapter consumes relation metadata internally.
+
+1. On each matching `RELATION`, clear the previous mapping. Resolve the configured column names against the schema-qualified table and verify their [PostgreSQL types](configuration.md#outbox-column-types). Cache the relation ID, tuple width and column positions for this stream.
+2. On `INSERT`, check the relation ID and tuple width. Copy only the configured field references into an `OutboxRow`. For example, moving `payload` from the sixth column to the second changes its cached position. The handler still reads `Payload`.
+3. Reuse the mapping across commits until PostgreSQL sends new metadata. Each new stream starts empty. An unknown relation ID, missing mapped column or incompatible type stops processing without advancing the slot. Correct the mapping or schema before resuming.
+
+Rows preserve PostgreSQL text-format bytes. An empty string remains distinct from SQL NULL. Omitted headers and null headers both produce a nil headers field. The adapter does not validate business values or publish rows.
+
+[Transaction buffering](https://github.com/vietthanh1999/cdcenter/issues/14) and [domain event construction](https://github.com/vietthanh1999/cdcenter/issues/15) remain planned.
 
 ## Atomic write
 
@@ -123,7 +133,7 @@ See the [configuration reference](configuration.md) for supported fields and mig
 
 ## Kafka contract
 
-The planned mapper separates physical column names from the public event contract. With the sample configuration, the [topic template](configuration.md#topic-naming) resolves to `commerce.order.events.v1`, the record key is the string `1001`, and the Kafka header `correlation_id` carries `checkout-42`.
+The planned Kafka contract uses logical fields independently of physical column order. With the sample configuration, the [topic template](configuration.md#topic-naming) resolves to `commerce.order.events.v1`, the record key is the string `1001`, and the Kafka header `correlation_id` carries `checkout-42`.
 
 | Logical mapping | Example column | Destination |
 | --- | --- | --- |

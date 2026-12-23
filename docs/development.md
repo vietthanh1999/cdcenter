@@ -56,6 +56,8 @@ The [stream tests](../internal/source/postgres/stream_integration_test.go) commi
 
 The [decoder integration test](../internal/source/postgres/decoder_integration_test.go) writes two outbox rows in one transaction and checks both inserts in order, SQL nulls, commit positions and unchanged slot progress. The [wire fixtures](../internal/source/postgres/decoder_test.go) also cover relation changes, unrelated tables, non-insert operations and malformed messages. Run the decoder fuzz test without Docker with `go test -run '^$' -fuzz '^FuzzDecode$' -fuzztime=5s ./internal/source/postgres`.
 
+The [mapping integration test](../internal/source/postgres/mapping_integration_test.go) creates an isolated table with custom names and a different column order. It adds an unrelated column, then renames the mapped payload column. The first two transactions reach the handler. The third stops at the missing column, and the slot retains its original position. [Unit tests](../internal/source/postgres/mapping_test.go) also cover reordering, type errors, null values and cache isolation.
+
 The [slot tests](../internal/source/postgres/slot_integration_test.go) create uniquely named slots on the same fixture. They advance a test slot, generate additional WAL, reopen the slot through a new connection and compare the saved position. They also check physical slot conflicts and a live replication consumer. Only the test harness advances and drops its own slots. The [unit tests](../internal/source/postgres/slot_test.go) cover invalidation and unsafe WAL states without forcing WAL loss on a running server.
 
 ## Local PostgreSQL and Kafka

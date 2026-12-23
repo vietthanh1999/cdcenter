@@ -47,7 +47,7 @@ func (c Connector) validate() error {
 	if !qualifiedTable.MatchString(c.Source.Table) {
 		return errors.New("source.table: expected one schema-qualified outbox table")
 	}
-	if err := c.Outbox.validate(); err != nil {
+	if err := c.Outbox.Validate(); err != nil {
 		return err
 	}
 	switch {
@@ -98,7 +98,8 @@ var (
 	topicTemplate  = regexp.MustCompile(`^[-.a-zA-Z0-9_]*\{\{aggregate_type\}\}[-.a-zA-Z0-9_]*$`)
 )
 
-func (o Outbox) validate() error {
+// Validate checks the configured names independently of database metadata.
+func (o Outbox) Validate() error {
 	fields := []struct{ key, column string }{
 		{"id", o.ID}, {"aggregate_type", o.AggregateType}, {"aggregate_id", o.AggregateID},
 		{"event_type", o.EventType}, {"event_version", o.EventVersion},
