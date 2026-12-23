@@ -40,7 +40,7 @@ The [documentation workflow](../.github/workflows/docs.yml) also runs `make docs
 | `make fmt` | Format Go sources. |
 | `make race` | Run the Go race detector. |
 | `make docs-check` | Run documentation tests without cached results. |
-| `make postgres-check` | Start PostgreSQL and test SQL, replication connections, outbox publications and logical slots with the race detector. |
+| `make postgres-check` | Start PostgreSQL and test SQL, replication connections, outbox publications, logical slots and streaming with the race detector. |
 | `make dev-check` | Start the local stack and run the transaction checks. |
 | `make dev-down` | Stop the local stack while retaining volumes. |
 
@@ -51,6 +51,8 @@ Run `make postgres-check` with Docker Compose and a Go toolchain supporting the 
 The tests use a SQL query and the replication command `IDENTIFY_SYSTEM` to check two independent sessions. They exercise repeated close, startup failure and cancellation. No Kafka broker is required. The local target leaves PostgreSQL running for reuse. Run `make dev-down` to stop the project services when finished.
 
 The [publication tests](../internal/source/postgres/publication_integration_test.go) use the disposable Compose database. They create uniquely named publications, exercise reuse and missing privileges with a restricted SQL role, and verify rejection of mismatched tables, filters, projections and operations. They also verify rollback for a partitioned parent. Cleanup removes only the test objects. Keep these tests on a local fixture.
+
+The [stream tests](../internal/source/postgres/stream_integration_test.go) commit a uniquely marked outbox insert before starting the reader and verify the insert arrives from the saved position. A separate idle reader uses a two-second sender timeout. The test advances the server WAL end without publishing an event, observes the reply in `pg_stat_replication`, cancels the reader and verifies slot release with unchanged progress. The timeout applies only to the test sessions.
 
 The [slot tests](../internal/source/postgres/slot_integration_test.go) create uniquely named slots on the same fixture. They advance a test slot, generate additional WAL, reopen the slot through a new connection and compare the saved position. They also check physical slot conflicts and a live replication consumer. Only the test harness advances and drops its own slots. The [unit tests](../internal/source/postgres/slot_test.go) cover invalidation and unsafe WAL states without forcing WAL loss on a running server.
 
