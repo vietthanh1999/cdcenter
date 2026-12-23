@@ -10,6 +10,7 @@ This directory is the source of truth for CDCenter's supported behavior and desi
 | Which publications are compatible? | [Outbox publication](architecture.md#outbox-publication) |
 | How do I provision a slot or resume safely? | [Logical replication slot](architecture.md#logical-replication-slot) |
 | How does the reader resume and respond to keepalives? | [Logical replication stream](architecture.md#logical-replication-stream) |
+| Which messages does the adapter deliver? | [pgoutput decoding](architecture.md#pgoutput-decoding) |
 | What configuration is valid? | [Configuration](configuration.md) |
 | Which package owns a change? | [Project structure](architecture.md#project-structure) |
 | How will events reach Kafka? | [Proposed delivery design](architecture.md#replication-and-routing) |
