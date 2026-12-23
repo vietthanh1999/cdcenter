@@ -1,0 +1,1 @@
+{"event_id":"evt-01","aggregate_type":"order","aggregate_id":"001001","event_type":"OrderPaid","event_version":7,"occurred_at":"2026-12-22T16:26:00.123456Z","payload":{"items":[{"id":9007199254740993,"count":2}],"paid":true,"note":null}}

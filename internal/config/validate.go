@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/vietthanh1999/cdconnector/internal/encoding"
 	"github.com/vietthanh1999/cdconnector/internal/routing"
 )
 
@@ -60,6 +61,9 @@ func (c Connector) validateConnector() error {
 		return errors.New("pipeline.buffer_size: must be positive")
 	case c.Sink.Type != "kafka":
 		return errors.New("sink.type: must be kafka")
+	}
+	if _, err := encoding.ResolveEncoder(c.Serialization.Format); err != nil {
+		return err
 	}
 	if err := c.Sink.ValidateProducer(); err != nil {
 		return err

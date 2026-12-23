@@ -2,7 +2,7 @@
 
 The CLI accepts one YAML mapping. Start with the [tested example](../configs/example.yaml) and [run the checker](development.md#validate-a-connector). Paths below are relative to each entry in `connectors`, except for the root fields `connectors` and `metrics.*`. Each required outbox mapping must name a distinct column. Configuring delivery options does not start a producer.
 
-> **Planned for v0.3.0.** The [JSON and Avro settings](architecture.md#value-encoding) are design proposals. Omit the serialization block when running the current CLI.
+The [JSON encoder](architecture.md#value-encoding) needs no registry or network access. Existing connectors can omit the entire `serialization` block. The CLI rejects `avro` and other unsupported formats during offline validation.
 
 | Field | Current rule or purpose |
 | --- | --- |
@@ -23,6 +23,7 @@ The CLI accepts one YAML mapping. Start with the [tested example](../configs/exa
 | `outbox.headers` | Optional column of Kafka headers. Omit when unused. |
 | `pipeline.workers` | Positive worker count. |
 | `pipeline.buffer_size` | Positive queue capacity in events. The adapter’s [per-transaction limits](architecture.md#transaction-buffering) are supplied in Go and have no YAML settings yet. |
+| `serialization.format` | Use `json` (default). An omitted or empty setting selects JSON for this connector. |
 | `sink.type` | Use `kafka`. |
 | `sink.brokers` | Nonempty list of nonblank broker addresses. |
 | `sink.topic_template` | Exactly one `{{aggregate_type}}` token. Prefix and suffix may use ASCII letters, digits, dots, underscores and hyphens. |

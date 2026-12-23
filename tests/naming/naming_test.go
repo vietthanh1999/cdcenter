@@ -27,7 +27,7 @@ var verbs = strings.Fields(`
 var nouns = strings.Fields(`
  aggregate aggregates application architecture batch batches block buffer bytes capture ci cli
  column columns command commit config configuration connection connections connector connectors
- data database decoder domain dsn error errors event events example examples failure field fields
+ data database decoder domain dsn encoder error errors event events example examples failure field fields
  file files fixture frame frames handler header headers help history id ids insert inserts keepalive key keys
  limits links list logger logs lsn mapping mappings message messages metadata name names order
  outbox payload position producer progress publication publications record records relation reply result results row rows
@@ -123,7 +123,7 @@ func TestFunctionNames(t *testing.T) {
 }
 
 func TestNameRules(t *testing.T) {
-	for _, name := range []string{"OpenProducer", "completeEvent", "collectResult", "FlushEvents", "CloseSink", "ReadSlotPosition", "parseWALFrame", "getDSN", "runCLI", "TestCapture", "validateEvent"} {
+	for _, name := range []string{"ResolveEncoder", "OpenProducer", "completeEvent", "collectResult", "FlushEvents", "CloseSink", "ReadSlotPosition", "parseWALFrame", "getDSN", "runCLI", "TestCapture", "validateEvent"} {
 		if problem := checkName(name); problem != "" {
 			t.Errorf("%s: %s", name, problem)
 		}

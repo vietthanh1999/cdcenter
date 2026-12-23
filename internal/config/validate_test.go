@@ -126,3 +126,17 @@ func checkInvalidConfig(t *testing.T, cfg *config.Config, path string) {
 		t.Fatal("validation error exposed the DSN")
 	}
 }
+
+func TestConnectorFormat(t *testing.T) {
+	cfg := loadExampleConfig(t)
+	second := cfg.Connectors[0]
+	second.Name = "other"
+	cfg.Connectors = append(cfg.Connectors, second)
+	for _, format := range []string{"avro", "unknown-secret", "JSON", " "} {
+		cfg.Connectors[1].Serialization.Format = format
+		err := cfg.ValidateConfig()
+		if err == nil || !strings.Contains(err.Error(), "connectors[1].serialization.format") || strings.Contains(err.Error(), "unknown-secret") {
+			t.Fatalf("unexpected validation error: %v", err)
+		}
+	}
+}

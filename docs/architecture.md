@@ -1,6 +1,6 @@
 # CDConnector architecture
 
-**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract). The [Kafka producer](#kafka-producer) routes events by aggregate type and keys them by aggregate ID. Encoding and delivery-based checkpoints remain on the [roadmap](../ROADMAP.md).
+**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract). The [Kafka producer](#kafka-producer) routes events by aggregate type and keys them by aggregate ID. The default encoder emits JSON. Avro and delivery-based checkpoints remain on the [roadmap](../ROADMAP.md).
 
 ## Responsibilities
 
@@ -24,8 +24,9 @@ The current executable validates configuration and exits. The entry point constr
 | [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput, maps columns and buffers rows until commit |
 | [internal/outbox](../internal/outbox) | Defines the application event, validates the envelope and parses optional headers |
 | [internal/relay](../internal/relay) | Defines the sink interface, submits committed batches and correlates delivery results |
+| [internal/encoding](../internal/encoding) | Selects the value encoder and serializes the event envelope as JSON |
 | [internal/routing](../internal/routing) | Parses topic templates and resolves Kafka topic names and record keys from logical aggregate fields |
-| [internal/sink/kafka](../internal/sink/kafka) | Routes events, sends records with franz-go and reports delivery outcomes |
+| [internal/sink/kafka](../internal/sink/kafka) | Routes events, maps headers, sends records with franz-go and reports delivery outcomes |
 | [configs](../configs) | Example connector configuration shared with the tests |
 | [dev](../dev) | Local database initialization and the rollback check for [Compose](../compose.yaml) |
 | [examples/sql](../examples/sql) | Application SQL shared by the guide and the rollback check |
@@ -39,7 +40,6 @@ Introduce these packages as the corresponding behavior ships. Keep command parsi
 
 | Proposed package | Owns |
 | --- | --- |
-| `internal/encoding` | JSON and Avro encoders for a common event, independent of the Kafka producer |
 | `internal/schemaregistry` | External registry client, schema resolution and bounded cache for Avro |
 | `internal/checkpoint` | Tracking which consecutive transactions have received all required delivery acknowledgments |
 
@@ -183,15 +183,15 @@ The [sink tests](../internal/relay/sink_test.go) exercise this contract without 
 
 For each event, `PublishEvent` resolves the topic from `AggregateType` and the [record key](configuration.md#record-keys) from `AggregateID` before encoding the value. The [router](../internal/routing/topic.go) has no access to PostgreSQL schema or table names. Invalid routes return an error without invoking the encoder, contacting Kafka for that record or calling the completion callback.
 
-The [key resolver](../internal/routing/key.go) copies the original UTF-8 bytes of each nonblank aggregate ID. The caller’s value encoder receives the resolved topic and event. It cannot override the topic or key. An encoding error rejects the event immediately. Once handed to franz-go, a record completes through the callback, including when the client queue is full. Keep callbacks short and avoid calling flush or close from a callback.
+The [key resolver](../internal/routing/key.go) copies the original UTF-8 bytes of each nonblank aggregate ID. The connector’s value encoder receives the resolved topic and a copy of the event without headers. It cannot override the topic or key. An encoding error rejects the event immediately. Once handed to franz-go, a record completes through the callback, including when the client queue is full. Keep callbacks short and avoid calling flush or close from a callback.
 
 The producer uses `acks=all` and franz-go’s default idempotent writes. The broker request timeout is 10 seconds. The 30-second delivery timeout is approximate because retries can back off and an in-flight request with an unknown outcome may need to finish to preserve sequence numbers. Use a context deadline to limit the wait for a flush. Close releases the client even when flushing fails and returns the flush error.
 
-Producer idempotence covers retries within a session. A replay after restart can still duplicate an event. Serialization and checkpoint feedback remain planned.
+Producer idempotence covers retries within a session. A replay after restart can still duplicate an event. Avro and checkpoint feedback remain planned.
 
 ## Kafka contract
 
-The producer uses logical fields independently of physical column order. With the sample configuration, the [topic template](configuration.md#topic-naming) resolves to `commerce.order.events.v1` for `order`. The producer sets the key to `1001`. Header mapping, including `correlation_id=checkout-42`, is planned.
+The producer uses logical fields independently of physical column order. With the sample configuration, the [topic template](configuration.md#topic-naming) resolves to `commerce.order.events.v1` for `order`. The producer sets the key to `1001`. The producer maps each entry in the optional string map to a separate Kafka header, such as `correlation_id=checkout-42`. It sorts names and copies values as UTF-8 bytes. Omitted, null or empty header maps produce no Kafka headers.
 
 | Logical mapping | Example column | Destination |
 | --- | --- | --- |
@@ -204,7 +204,7 @@ The producer uses logical fields independently of physical column order. With th
 | `timestamp` | `created_at` | UTC `occurred_at` from the application |
 | `headers` | `headers` | Optional string map sent as Kafka headers |
 
-The default JSON encoder will produce the following Kafka value.
+The default JSON encoder produces this Kafka value, shown with indentation for readability.
 
 ```json
 {
@@ -220,17 +220,13 @@ The default JSON encoder will produce the following Kafka value.
 
 ### Value encoding
 
-[ADR 0007](adr/0007-event-formats.md) defines two planned encoders. The connector selects one at startup. The relay routes the event first, then passes the topic and logical event to the encoder. Only the Kafka value changes. Keys, headers, ordering and acknowledgment rules stay the same.
+[OpenProducer](../internal/sink/kafka/producer.go) selects one [encoder](../internal/encoding/encoder.go) per connector before connecting to Kafka. The CLI checks the same format selection offline. Omitting `serialization.format` and setting it to `json` produce identical values without a registry.
 
-| Planned connector setting | Behavior |
-| --- | --- |
-| `serialization.format` | Defaults to `json`. Accept `avro` explicitly. Reject unknown formats. |
-| `serialization.schema_registry.url` | Required for Avro. JSON never opens a registry connection. |
-| `serialization.schema_registry.auto_register` | Defaults to `false`. Only pre-registered schemas are in scope for v1.0.0. |
+**JSON** embeds the payload as a JSON value, preserving nested objects and large integers. The encoder validates the event and writes `occurred_at` in UTC with fractional seconds when present. The envelope excludes Kafka headers, row images, connection settings and WAL coordinates. Application teams control payload content and should keep secrets out of events.
 
-**JSON** uses UTF-8 and embeds the payload as a JSON value. Preserve nested objects and large integers. Application teams test reader compatibility when changing the contract.
+**Avro is planned** under [ADR 0007](adr/0007-event-formats.md). The CLI currently rejects `avro`. Future connectors will require `serialization.schema_registry.url` for Avro and keep `serialization.schema_registry.auto_register` disabled. Keys, headers and routing will stay independent of the encoder.
 
-**Avro** uses an external Confluent-compatible Schema Registry. The application still writes JSON to the outbox. For each destination topic, event type and application version, operators map the event to a subject and pinned schema revision. This lets multiple event types share a topic. The registry schema ID, subject revision and application `event_version` have separate meanings.
+The planned Avro encoder will use an external Confluent-compatible Schema Registry. The application still writes JSON to the outbox. For each destination topic, event type and application version, operators map the event to a subject and pinned schema revision. This lets multiple event types share a topic. The registry schema ID, subject revision and application `event_version` have separate meanings.
 
 1. Resolve the pinned writer schema and ID. Cache them by registry, subject and revision with bounded capacity. Never select the latest revision implicitly.
 2. Encode the entire event as an Avro record. Map the JSON payload to its declared Avro fields without lossy coercion. For the example above, the payload contains a numeric `order_id`.

@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/vietthanh1999/cdconnector/internal/encoding"
 )
 
 // LoadConfig reads one YAML document without including configuration values in errors.
@@ -38,6 +40,11 @@ func LoadConfig(path string) (*Config, error) {
 	if err := doc.Decode(&cfg); err != nil {
 		// YAML type errors may quote the offending value, including a DSN.
 		return nil, fmt.Errorf("%s: invalid YAML configuration, check field types and duplicate keys", path)
+	}
+	for i := range cfg.Connectors {
+		if cfg.Connectors[i].Serialization.Format == "" {
+			cfg.Connectors[i].Serialization.Format = encoding.DefaultFormat
+		}
 	}
 	return &cfg, nil
 }

@@ -21,6 +21,9 @@ connectors:
       workers: 8
       buffer_size: 10000
 
+    serialization:
+      format: json
+
     sink:
       type: kafka
       brokers:

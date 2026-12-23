@@ -3,9 +3,12 @@
 package kafka
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
@@ -13,6 +16,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/kmsg"
 
+	"github.com/vietthanh1999/cdconnector/internal/config"
 	"github.com/vietthanh1999/cdconnector/internal/outbox"
 )
 
@@ -55,19 +59,24 @@ func TestProducerDelivery(t *testing.T) {
 	}()
 	cfg := buildConfig(broker)
 	cfg.TopicTemplate = domain + ".{{aggregate_type}}.events.v1"
-	producer, err := OpenProducer(ctx, cfg, func(resolved string, event outbox.Event) ([]byte, error) {
-		if resolved != topic {
-			t.Fatalf("encoder received %q", resolved)
-		}
-		return event.Payload, nil
-	})
+	producer, err := OpenProducer(ctx, cfg, config.Serialization{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer producer.CloseSink(ctx)
+	when := time.Date(2026, 12, 22, 16, 26, 0, 0, time.UTC)
 	events := []outbox.Event{
-		{ID: "event-1", AggregateType: "order", AggregateID: "1001", EventType: "OrderPaid", Payload: []byte(`{"status":"paid"}`)},
-		{ID: "event-2", AggregateType: "order", AggregateID: "1001", EventType: "OrderShipped", Payload: []byte(`{"status":"shipped"}`)},
+		{
+			ID: "event-1", AggregateType: "order", AggregateID: "1001",
+			EventType: "OrderPaid", EventVersion: 2, OccurredAt: when,
+			Headers: map[string]string{"trace": "đơn", "correlation_id": "checkout-42"},
+			Payload: []byte(`{"status":"paid"}`),
+		},
+		{
+			ID: "event-2", AggregateType: "order", AggregateID: "1001",
+			EventType: "OrderShipped", EventVersion: 1, OccurredAt: when,
+			Payload: []byte(`{"status":"shipped"}`),
+		},
 	}
 	results := make(chan error, len(events))
 	for _, event := range events {
@@ -98,7 +107,25 @@ func TestProducerDelivery(t *testing.T) {
 		t.Fatalf("received %d records", len(records))
 	}
 	for i, record := range records {
-		if record.Topic != topic || record.Partition != records[0].Partition || string(record.Key) != "1001" || string(record.Value) != string(events[i].Payload) {
+		var got outbox.Event
+		decoder := json.NewDecoder(bytes.NewReader(record.Value))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&got); err != nil {
+			t.Fatal(err)
+		}
+		want := events[i]
+		want.Headers = nil
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("record %d: unexpected envelope %s", i, record.Value)
+		}
+		var headers []kgo.RecordHeader
+		if i == 0 {
+			headers = []kgo.RecordHeader{{Key: "correlation_id", Value: []byte("checkout-42")}, {Key: "trace", Value: []byte("đơn")}}
+		}
+		if len(record.Headers) != len(headers) || len(headers) > 0 && !reflect.DeepEqual(record.Headers, headers) {
+			t.Fatalf("record %d: unexpected headers %v", i, record.Headers)
+		}
+		if record.Topic != topic || record.Partition != records[0].Partition || string(record.Key) != "1001" {
 			t.Fatalf("record %d: topic=%s partition=%d key=%q value=%q", i, record.Topic, record.Partition, record.Key, record.Value)
 		}
 	}

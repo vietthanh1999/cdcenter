@@ -104,3 +104,27 @@ func TestLoadErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestSerializationConfig(t *testing.T) {
+	t.Setenv("POSTGRES_DSN", "postgres://localhost/commerce")
+	example, err := os.ReadFile("../../configs/example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const block = "    serialization:\n      format: json\n"
+	if !strings.Contains(string(example), block) {
+		t.Fatal("expected explicit JSON in example")
+	}
+	for _, setting := range []string{block, ""} {
+		cfg, err := config.LoadConfig(writeConfig(t, strings.Replace(string(example), block, setting, 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cfg.ValidateConfig(); err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Connectors[0].Serialization.Format != "json" {
+			t.Fatal("expected JSON")
+		}
+	}
+}
