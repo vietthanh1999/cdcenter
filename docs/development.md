@@ -19,7 +19,7 @@ On success, stderr receives one JSON record per connector with time, level, mess
 
 ## Continuous integration
 
-The [CI workflow](../.github/workflows/ci.yml) runs on branch pushes and pull requests. Reproduce the Go job with `make check` and the separate PostgreSQL job with `make postgres-check` from the repository root. CI uses Go `1.24.6` from [.go-version](../.go-version) and Staticcheck `v0.6.1` from the [Makefile](../Makefile). The first lint run downloads the pinned tool into the Go module cache. No global linter installation is required.
+The [CI workflow](../.github/workflows/ci.yml) runs on branch pushes and pull requests. Reproduce the Go job with `make check` and the PostgreSQL job with `make postgres-check` followed by `make capture-check` from the repository root. CI uses Go `1.24.6` from [.go-version](../.go-version) and Staticcheck `v0.6.1` from the [Makefile](../Makefile). The first lint run downloads the pinned tool into the Go module cache. No global linter installation is required.
 
 | CI step | Local command |
 | --- | --- |
@@ -41,8 +41,24 @@ The [documentation workflow](../.github/workflows/docs.yml) also runs `make docs
 | `make race` | Run the Go race detector. |
 | `make docs-check` | Run documentation tests without cached results. |
 | `make postgres-check` | Start PostgreSQL and test SQL, replication connections, outbox publications, logical slots, streaming and pgoutput decoding with the race detector. |
+| `make capture-check` | Verify committed outbox capture in a fresh PostgreSQL 17 Testcontainers instance with the race detector. |
 | `make dev-check` | Start the local stack and run the transaction checks. |
 | `make dev-down` | Stop the local stack while retaining volumes. |
+
+## Isolated outbox capture
+
+Run `make capture-check` from the repository root with Docker running and a Go toolchain that supports the race detector. The first run may pull container images. This check requires neither a Compose stack nor a configured database. The integration build tag keeps Docker out of `make check`.
+
+The [capture test](../tests/capture/postgres_test.go) starts `postgres:17-alpine` on a dynamically assigned port with logical replication enabled. It uses the [fixture schema](../dev/postgres/init.sql) and [example connector](../configs/example.yaml), verifies the insert-only publication and creates the slot before any test writes. Testcontainers removes the database and its slot after the test.
+
+| Database action | Expected capture |
+| --- | --- |
+| Run the [payment statement](../examples/sql/pay-order.sql) and roll back | No events |
+| Commit the payment and a receipt in one transaction | One batch containing `OrderPaid` then `ReceiptIssued` |
+| Update only the order, then delete both outbox rows | No additional events |
+| Commit a final marker | A separate batch containing only `CaptureMarker` |
+
+Reading starts after cleanup. The marker proves the reader passed the delete in the WAL stream. The test checks event IDs, transaction boundaries and unchanged confirmed slot progress. It stops at the domain event handler, before Kafka delivery.
 
 ## PostgreSQL connection check
 

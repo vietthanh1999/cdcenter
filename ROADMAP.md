@@ -7,7 +7,7 @@ The [GitHub milestones](https://github.com/vietthanh1999/cdcenter/milestones) tr
 | Milestone | Focus | Completion goal |
 | --- | --- | --- |
 | [v0.1.0](https://github.com/vietthanh1999/cdcenter/milestone/1) | Project foundation | Validate outbox mappings and run a local PostgreSQL and Kafka fixture. |
-| [v0.2.0](https://github.com/vietthanh1999/cdcenter/milestone/2) | PostgreSQL logical replication | Read committed inserts from one configured outbox per connector. Ignore rollback and cleanup. |
+| [v0.2.0](https://github.com/vietthanh1999/cdcenter/milestone/2) | PostgreSQL logical replication | [Verify committed inserts](docs/development.md#isolated-outbox-capture) from one configured outbox per connector. Ignore rollback and cleanup. |
 | [v0.3.0](https://github.com/vietthanh1999/cdcenter/milestone/3) | Outbox mapping and Kafka | Deliver JSON by default or Avro with an external Schema Registry. Preserve aggregate routing, keys and headers. |
 | [v0.4.0](https://github.com/vietthanh1999/cdcenter/milestone/4) | Recovery and MVP | Recover both formats across restarts, broker failures and registry outages with a valid slot and retained WAL. |
 | [v0.5.0](https://github.com/vietthanh1999/cdcenter/milestone/5) | Performance | Benchmark both encoders, bound memory and schema caches, and preserve per-aggregate order. |

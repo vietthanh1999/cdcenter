@@ -48,3 +48,7 @@ postgres-check:
 	docker compose up -d --wait postgres
 	@CDC_TEST_POSTGRES_DSN="postgres://cdc:local-only@127.0.0.1:$${CDC_POSTGRES_PORT:-15432}/commerce?sslmode=disable" \
 		go test -count=1 -race -tags integration ./internal/source/postgres
+
+.PHONY: capture-check
+capture-check:
+	go test -count=1 -race -tags integration ./tests/capture

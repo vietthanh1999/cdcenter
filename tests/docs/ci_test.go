@@ -23,14 +23,18 @@ func TestDocumentedCI(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var foundPostgres bool
-	for _, step := range workflow.Jobs["postgres"].Steps {
-		if step.Run == "make postgres-check" {
-			foundPostgres = true
+	for _, target := range []string{"postgres-check", "capture-check"} {
+		command := "make " + target
+		found := false
+		for _, step := range workflow.Jobs["postgres"].Steps {
+			if step.Run == command {
+				found = true
+				break
+			}
 		}
-	}
-	if !foundPostgres || !strings.Contains(guide, "| `make postgres-check` |") || !strings.Contains(makefile, "\npostgres-check:") {
-		t.Error("keep the PostgreSQL job, Make target and documented command in sync")
+		if !found || !strings.Contains(guide, "| `"+command+"` |") || !strings.Contains(makefile, "\n"+target+":") {
+			t.Errorf("keep %s in sync across the PostgreSQL job, Makefile and development guide", command)
+		}
 	}
 
 	var targets []string

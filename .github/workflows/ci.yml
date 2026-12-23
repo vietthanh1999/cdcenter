@@ -43,6 +43,8 @@ jobs:
           go-version-file: .go-version
       - name: PostgreSQL sessions
         run: make postgres-check
+      - name: Isolated outbox capture
+        run: make capture-check
       - name: Stop Compose services
         if: always()
         run: docker compose down
