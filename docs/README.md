@@ -5,6 +5,7 @@ This directory is the source of truth for CDConnector's supported behavior and d
 | Question | Authoritative reference |
 | --- | --- |
 | What can I run today? | [Development and CLI](development.md) |
+| How do I navigate the code with a local index? | [CodeGraph](development.md#codegraph) |
 | How do I reproduce CI? | [CI steps and pinned tools](development.md#continuous-integration) |
 | How do I verify outbox capture in a fresh database? | [Isolated outbox capture](development.md#isolated-outbox-capture) |
 | How do I test SQL and replication connections? | [PostgreSQL connection check](development.md#postgresql-connection-check) |

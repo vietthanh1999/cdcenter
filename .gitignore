@@ -5,3 +5,6 @@
 # Local output of go build ./cmd/cdc
 /cdc
 /bin/
+
+# Local CodeGraph index and caches
+/.codegraph/

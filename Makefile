@@ -59,3 +59,8 @@ kafka-check:
 	docker compose up -d --wait kafka
 	@CDC_TEST_KAFKA_BROKER="127.0.0.1:$${CDC_KAFKA_PORT:-29092}" \
 		go test -count=1 -race -tags integration ./internal/sink/kafka
+
+.PHONY: codegraph
+codegraph:
+	@if [ -d .codegraph ]; then codegraph sync .; else codegraph init .; fi
+	codegraph status .
