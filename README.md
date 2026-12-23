@@ -15,7 +15,7 @@
 CDConnector is a Go relay designed to deliver business events from a PostgreSQL outbox to Apache Kafka. The application writes the business change and its event in one transaction. CDConnector reads committed outbox inserts through logical replication, so a failed transaction produces no event.
 
 > [!IMPORTANT]
-> **Early development.** The CLI validates configuration offline and exits. The PostgreSQL adapter [builds committed events](docs/architecture.md#domain-events). The relay can submit them to a [sink](docs/architecture.md#sink-contract) and track individual results. The [Kafka producer](docs/architecture.md#kafka-producer) routes events by [aggregate type](docs/configuration.md#topic-naming) and uses the [aggregate ID as the record key](docs/configuration.md#record-keys). Encoding and end-to-end streaming are [planned](ROADMAP.md).
+> **Early development.** The CLI validates configuration offline and exits. The PostgreSQL adapter [builds committed events](docs/architecture.md#domain-events). The relay can submit them to a [sink](docs/architecture.md#sink-contract) and track individual results. The [Kafka producer](docs/architecture.md#kafka-producer) routes events by [aggregate type](docs/configuration.md#topic-naming) and uses the [aggregate ID as the record key](docs/configuration.md#record-keys). It publishes JSON values with separate Kafka headers. Avro and end-to-end streaming are [planned](ROADMAP.md).
 
 ## Quick start
 
@@ -65,7 +65,7 @@ The planned delivery path follows a payment for order `1001`.
 
 ## Kafka contract
 
-The [example connector](configs/example.yaml) uses the topic template `commerce.{{aggregate_type}}.events.v1`. For `aggregate_type=order`, the producer selects `commerce.order.events.v1`. Both `OrderPaid` and `OrderShipped` for order `1001` use the same key, even though each event has its own ID. Header mapping is planned.
+The [example connector](configs/example.yaml) uses the topic template `commerce.{{aggregate_type}}.events.v1`. For `aggregate_type=order`, the producer selects `commerce.order.events.v1`. Both `OrderPaid` and `OrderShipped` for order `1001` use the same key, even though each event has its own ID. Optional string headers travel separately from the JSON value.
 
 | Record property | Example | Purpose |
 | --- | --- | --- |
@@ -74,7 +74,7 @@ The [example connector](configs/example.yaml) uses the topic template `commerce.
 | Event type | `OrderPaid` | Identify the business event within the stream |
 | Header | `correlation_id=checkout-42` | Correlate the event with the checkout request |
 
-[Planned for v0.3.0](ROADMAP.md#event-encoding), each connector will encode values as **JSON** by default or **Apache Avro** with an external Schema Registry. Each topic carries one format. See the [event envelope and schema rules](docs/architecture.md#kafka-contract) before choosing a format.
+Each connector uses **JSON** by default without a Schema Registry. Omit `serialization` or set `serialization.format` to `json`. **Apache Avro** with an external Schema Registry is [planned for v0.3.0](ROADMAP.md#event-encoding). See the [JSON example and schema rules](docs/architecture.md#kafka-contract).
 
 ## Documentation
 

@@ -5,33 +5,34 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"github.com/vietthanh1999/cdconnector/internal/config"
+	"github.com/vietthanh1999/cdconnector/internal/encoding"
 	"github.com/vietthanh1999/cdconnector/internal/outbox"
 	"github.com/vietthanh1999/cdconnector/internal/relay"
 	"github.com/vietthanh1999/cdconnector/internal/routing"
 )
 
-// ValueEncoder prepares the value for a resolved topic. Keep the bytes immutable until completion.
-type ValueEncoder func(topic string, event outbox.Event) ([]byte, error)
-
 // Producer implements relay.Sink. The caller serializes operations.
 type Producer struct {
 	client      *kgo.Client
 	topics      routing.TopicTemplate
-	encodeValue ValueEncoder
+	encodeValue encoding.Encoder
 	closeErr    error
 }
 
 var _ relay.Sink = (*Producer)(nil)
 
 // OpenProducer verifies broker connectivity before accepting events.
-func OpenProducer(ctx context.Context, cfg config.Sink, encodeValue ValueEncoder) (*Producer, error) {
-	if encodeValue == nil {
-		return nil, errors.New("kafka: value encoder is required")
+func OpenProducer(ctx context.Context, cfg config.Sink, serialization config.Serialization) (*Producer, error) {
+	encodeValue, err := encoding.ResolveEncoder(serialization.Format)
+	if err != nil {
+		return nil, err
 	}
 	topics, err := routing.ParseTopicTemplate(cfg.TopicTemplate)
 	if err != nil {
@@ -100,12 +101,14 @@ func (p *Producer) PublishEvent(ctx context.Context, event outbox.Event, complet
 	if err != nil {
 		return err
 	}
-	value, err := p.encodeValue(topic, event)
+	headers := event.Headers
+	event.Headers = nil
+	value, err := p.encodeValue(ctx, topic, event)
 	if err != nil {
 		return fmt.Errorf("kafka: encode value: %w", err)
 	}
 	// TryProduce reports even queue saturation through the promise.
-	msg := &kgo.Record{Topic: topic, Key: key, Value: value}
+	msg := &kgo.Record{Topic: topic, Key: key, Value: value, Headers: mapHeaders(headers)}
 	p.client.TryProduce(ctx, msg, func(_ *kgo.Record, err error) {
 		complete(err)
 	})
@@ -129,4 +132,16 @@ func (p *Producer) CloseSink(ctx context.Context) error {
 		p.client = nil
 	}
 	return p.closeErr
+}
+
+// mapHeaders emits one Kafka header per application entry in stable key order.
+func mapHeaders(headers map[string]string) []kgo.RecordHeader {
+	if len(headers) == 0 {
+		return nil
+	}
+	result := make([]kgo.RecordHeader, 0, len(headers))
+	for _, name := range slices.Sorted(maps.Keys(headers)) {
+		result = append(result, kgo.RecordHeader{Key: name, Value: []byte(headers[name])})
+	}
+	return result
 }

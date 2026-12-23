@@ -15,6 +15,7 @@ import (
 
 	"github.com/vietthanh1999/cdconnector/internal/cli"
 	"github.com/vietthanh1999/cdconnector/internal/config"
+	"github.com/vietthanh1999/cdconnector/internal/encoding"
 	"github.com/vietthanh1999/cdconnector/internal/outbox"
 	"github.com/vietthanh1999/cdconnector/internal/routing"
 )
@@ -109,6 +110,18 @@ func TestArchitecture(t *testing.T) {
 	}
 	if err := event.ValidateEvent(); err != nil {
 		t.Fatalf("invalid Kafka event: %v", err)
+	}
+	encodeValue, err := encoding.ResolveEncoder("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := encodeValue(t.Context(), "commerce.order.events.v1", event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, []byte(example)); err != nil || !bytes.Equal(compact.Bytes(), value) {
+		t.Errorf("architecture example must match encoded JSON: %s", value)
 	}
 	key, err := routing.ResolveKey(event.AggregateID)
 	if err != nil {

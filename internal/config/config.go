@@ -9,12 +9,13 @@ type Config struct {
 }
 
 type Connector struct {
-	Name     string   `yaml:"name"`
-	Source   Source   `yaml:"source"`
-	Outbox   Outbox   `yaml:"outbox"`
-	Pipeline Pipeline `yaml:"pipeline"`
-	Sink     Sink     `yaml:"sink"`
-	Delivery Delivery `yaml:"delivery"`
+	Name          string        `yaml:"name"`
+	Source        Source        `yaml:"source"`
+	Outbox        Outbox        `yaml:"outbox"`
+	Pipeline      Pipeline      `yaml:"pipeline"`
+	Serialization Serialization `yaml:"serialization"`
+	Sink          Sink          `yaml:"sink"`
+	Delivery      Delivery      `yaml:"delivery"`
 }
 
 type Source struct {
@@ -40,6 +41,10 @@ type Outbox struct {
 type Pipeline struct {
 	Workers    int `yaml:"workers"`
 	BufferSize int `yaml:"buffer_size"`
+}
+
+type Serialization struct {
+	Format string `yaml:"format"`
 }
 
 type Sink struct {

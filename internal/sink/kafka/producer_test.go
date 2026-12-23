@@ -20,7 +20,7 @@ func buildConfig(addr string) config.Sink {
 	}}
 }
 
-func encodeValue(_ string, event outbox.Event) ([]byte, error) {
+func encodeValue(_ context.Context, _ string, event outbox.Event) ([]byte, error) {
 	return event.Payload, nil
 }
 
@@ -37,7 +37,7 @@ func TestProducerFailure(t *testing.T) {
 	defer cancel()
 	startup, stop := context.WithTimeout(ctx, 500*time.Millisecond)
 	defer stop()
-	if p, err := OpenProducer(startup, cfg, encodeValue); err == nil || p != nil {
+	if p, err := OpenProducer(startup, cfg, config.Serialization{}); err == nil || p != nil {
 		t.Fatal("unreachable broker passed startup")
 	}
 
@@ -91,7 +91,7 @@ func TestProducerRejections(t *testing.T) {
 	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "order", AggregateID: "1001"}, nil); err == nil {
 		t.Fatal("missing callback accepted")
 	}
-	p.encodeValue = func(string, outbox.Event) ([]byte, error) {
+	p.encodeValue = func(context.Context, string, outbox.Event) ([]byte, error) {
 		t.Fatal("encoded an invalid route")
 		return nil, nil
 	}
@@ -105,7 +105,7 @@ func TestProducerRejections(t *testing.T) {
 		}
 	}
 	failure := errors.New("encoding failed")
-	p.encodeValue = func(string, outbox.Event) ([]byte, error) { return nil, failure }
+	p.encodeValue = func(context.Context, string, outbox.Event) ([]byte, error) { return nil, failure }
 	if err := p.PublishEvent(ctx, outbox.Event{AggregateType: "order", AggregateID: "1001"}, completeEvent); !errors.Is(err, failure) {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestProducerConfig(t *testing.T) {
 func TestProducerTopicTemplate(t *testing.T) {
 	cfg := buildConfig("127.0.0.1:1")
 	cfg.TopicTemplate = "{{schema}}.{{table}}"
-	producer, err := OpenProducer(t.Context(), cfg, encodeValue)
+	producer, err := OpenProducer(t.Context(), cfg, config.Serialization{})
 	if producer != nil || err == nil || !strings.Contains(err.Error(), "sink.topic_template") {
 		t.Fatalf("expected a template error before broker startup, got %v", err)
 	}
@@ -170,7 +170,7 @@ func TestProducerTopicTemplate(t *testing.T) {
 func TestProducerPartitionKey(t *testing.T) {
 	cfg := buildConfig("127.0.0.1:1")
 	cfg.PartitionKey = "event_id"
-	if _, err := OpenProducer(t.Context(), cfg, encodeValue); err == nil || !strings.Contains(err.Error(), "sink.partition_key") {
+	if _, err := OpenProducer(t.Context(), cfg, config.Serialization{}); err == nil || !strings.Contains(err.Error(), "sink.partition_key") {
 		t.Fatalf("expected partition key error, got %v", err)
 	}
 }
