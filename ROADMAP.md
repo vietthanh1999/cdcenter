@@ -17,12 +17,12 @@ The [GitHub milestones](https://github.com/vietthanh1999/cdconnector/milestones)
 
 ## Event encoding
 
-The [Kafka contract](docs/architecture.md#kafka-contract) applies to live delivery and replay. The following work belongs to v0.3.0.
+The [Kafka contract](docs/architecture.md#kafka-contract) applies to live delivery and replay. The following v0.3.0 capabilities are implemented in the adapters and integration suite.
 
 1. [JSON encoding and Kafka headers](https://github.com/vietthanh1999/cdconnector/issues/21) are implemented. Existing connector files use JSON without registry settings.
-2. [Resolve and cache writer schemas](https://github.com/vietthanh1999/cdconnector/issues/66) from an external Schema Registry.
-3. [Encode typed Avro events](https://github.com/vietthanh1999/cdconnector/issues/67) using pre-registered schemas.
-4. [Verify both formats end to end](https://github.com/vietthanh1999/cdconnector/issues/23) with independent consumers on separate topics.
+2. [Writer schema resolution and caching](https://github.com/vietthanh1999/cdconnector/issues/66) from an external Schema Registry.
+3. [Typed Avro encoding](https://github.com/vietthanh1999/cdconnector/issues/67) using pre-registered schemas.
+4. [End-to-end tests for both formats](https://github.com/vietthanh1999/cdconnector/issues/23) with independent consumers on separate topics.
 
 The [v1.0.0 release checklist](https://github.com/vietthanh1999/cdconnector/issues/55) will require registry-free JSON delivery, Avro compatibility checks, historical replay and a rehearsed topic migration with rollback.
 

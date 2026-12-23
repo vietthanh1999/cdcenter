@@ -19,7 +19,7 @@ On success, stderr receives one JSON record per connector with time, level, mess
 
 ## Continuous integration
 
-The [CI workflow](../.github/workflows/ci.yml) runs on branch pushes and pull requests. Reproduce the Go job with `make check` and the PostgreSQL job with `make postgres-check` followed by `make capture-check` from the repository root. Run `make kafka-check` for the Kafka job. CI uses Go `1.24.6` from [.go-version](../.go-version) and Staticcheck `v0.6.1` from the [Makefile](../Makefile). The first lint run downloads the pinned tool into the Go module cache. No global linter installation is required.
+The [CI workflow](../.github/workflows/ci.yml) runs on branch pushes and pull requests. Reproduce the Go job with `make check` and the PostgreSQL job with `make postgres-check` followed by `make capture-check` from the repository root. Run `make e2e-check` followed by `make kafka-check` for the Kafka job. CI uses Go `1.24.6` from [.go-version](../.go-version) and Staticcheck `v0.6.1` from the [Makefile](../Makefile). The first lint run downloads the pinned tool into the Go module cache. No global linter installation is required.
 
 | CI step | Local command |
 | --- | --- |
@@ -42,6 +42,7 @@ The [documentation workflow](../.github/workflows/docs.yml) also runs `make docs
 | `make fmt` | Format Go sources. |
 | `make race` | Run the Go race detector. |
 | `make docs-check` | Run documentation tests without cached results. |
+| `make e2e-check` | Verify committed PostgreSQL events on separate JSON and Avro Kafka topics. |
 | `make kafka-check` | Start Kafka and verify producer delivery with the race detector. |
 | `make postgres-check` | Start PostgreSQL and test SQL, replication connections, outbox publications, logical slots, streaming and pgoutput decoding with the race detector. |
 | `make capture-check` | Verify committed outbox capture in a fresh PostgreSQL 17 Testcontainers instance with the race detector. |
@@ -102,6 +103,17 @@ The [event integration test](../internal/source/postgres/events_integration_test
 The [transaction test](../internal/source/postgres/transaction_integration_test.go) writes two inserts in one commit. A one-row limit interrupts the first attempt without releasing rows. A fresh connection with a two-row limit then receives the complete batch in source order. Both attempts leave the slot position unchanged. [Unit tests](../internal/source/postgres/transaction_test.go) check byte limits, incomplete transactions and batch ownership.
 
 The [slot tests](../internal/source/postgres/slot_integration_test.go) create uniquely named slots on the same fixture. They advance a test slot, generate additional WAL, reopen the slot through a new connection and compare the saved position. They also check physical slot conflicts and a live replication consumer. Only the test harness advances and drops its own slots. The [unit tests](../internal/source/postgres/slot_test.go) cover invalidation and unsafe WAL states without forcing WAL loss on a running server.
+
+## Outbox delivery check
+
+Run `make e2e-check` with Docker Compose and Testcontainers. The target starts a disposable Kafka project on loopback port 39092. Set `CDC_E2E_KAFKA_PORT` to choose a different free port. Testcontainers starts an isolated PostgreSQL database. The test exercises the adapters directly while the CLI remains offline.
+
+1. Roll back a payment, commit one `OrderPaid`, update the business row, delete the outbox row and commit a final `CaptureMarker`. Read the two committed inserts from WAL and check the original payment ID.
+2. Submit the captured batches to `commerce.order.events.v1` as JSON and consume through the marker before starting any registry.
+3. Start Apicurio Registry 3.1.2, pre-register two writers and send the same batches to `commerce.order.events.v2` as Avro. An intentionally invalid payload must fail without a delivery report or fallback record.
+4. The [independent consumer](../tests/capture/delivery_test.go) resolves each framed schema ID and decodes the bytes with goavro. It compares IDs, event types, versions, UTC times, typed payloads, keys and headers. Each fresh single-partition topic must contain the payment at offset zero and the marker at offset one.
+
+The test removes the temporary services and Kafka volume. Run `make capture-check` for the separate PostgreSQL-only fixture that includes a receipt.
 
 ## Kafka producer check
 

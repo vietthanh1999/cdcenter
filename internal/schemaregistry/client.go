@@ -61,9 +61,12 @@ func OpenRegistry(endpoint string) (*Client, error) {
 		return nil, err
 	}
 	return &Client{
-		endpoint:   strings.TrimRight(endpoint, "/"),
-		httpClient: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
-		cache:      make(map[Revision]Writer),
+		endpoint: strings.TrimRight(endpoint, "/"),
+		httpClient: &http.Client{
+			Timeout:       5 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+		cache: make(map[Revision]Writer),
 	}, nil
 }
 
@@ -144,7 +147,8 @@ func (c *Client) fetchWriter(path string, revision Revision) (Writer, error) {
 	if err != nil {
 		return Writer{}, ErrTransient
 	}
-	if len(data) > maxBytes || json.Unmarshal(data, &body) != nil || body.ID == 0 || body.Subject != revision.Subject || body.Version != revision.Version || (body.SchemaType != "" && body.SchemaType != "AVRO") {
+	if len(data) > maxBytes || json.Unmarshal(data, &body) != nil || body.ID == 0 ||
+		body.Subject != revision.Subject || body.Version != revision.Version || (body.SchemaType != "" && body.SchemaType != "AVRO") {
 		return Writer{}, ErrInvalid
 	}
 	schema, err := avro.ParseWithCache(body.Schema, "", &avro.SchemaCache{})

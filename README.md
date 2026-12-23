@@ -15,7 +15,7 @@
 CDConnector is a Go relay designed to deliver business events from a PostgreSQL outbox to Apache Kafka. The application writes the business change and its event in one transaction. CDConnector reads committed outbox inserts through logical replication, so a failed transaction produces no event.
 
 > [!IMPORTANT]
-> **Early development.** The CLI validates configuration offline and exits. The PostgreSQL adapter [builds committed events](docs/architecture.md#domain-events). The relay [tracks delivery per transaction](docs/architecture.md#transaction-delivery) and requires a successful callback for every submitted event. The [Kafka producer](docs/architecture.md#kafka-producer) routes events by [aggregate type](docs/configuration.md#topic-naming) and uses the [aggregate ID as the record key](docs/configuration.md#record-keys). It publishes JSON values with separate Kafka headers. Avro, checkpoint feedback and end-to-end streaming are [planned](ROADMAP.md).
+> **Early development.** The CLI validates configuration offline and exits. The PostgreSQL adapter [builds committed events](docs/architecture.md#domain-events). The relay [tracks delivery per transaction](docs/architecture.md#transaction-delivery) and requires a successful callback for every submitted event. The [Kafka producer](docs/architecture.md#kafka-producer) routes events by [aggregate type](docs/configuration.md#topic-naming) and uses the [aggregate ID as the record key](docs/configuration.md#record-keys). The producer supports JSON and Avro with separate Kafka headers. Continuous CLI streaming and checkpoint feedback are [planned](ROADMAP.md).
 
 ## Quick start
 
@@ -41,6 +41,8 @@ make capture-check
 ```
 
 The test reads two committed events in order, even after their outbox rows are deleted. It also checks that rollbacks, order-only updates and cleanup produce no events. An in-memory sink verifies the delivery results without a broker. Testcontainers removes the database when the test finishes.
+
+Run `make e2e-check` for [PostgreSQL to Kafka delivery](docs/development.md#outbox-delivery-check) with disposable services. An independent consumer compares the JSON and Avro records for the same committed payment.
 
 Use Docker Compose to test the [PostgreSQL adapter](docs/development.md#postgresql-connection-check), [Kafka producer](docs/development.md#kafka-producer-check) and local outbox transaction independently.
 
@@ -74,7 +76,7 @@ The [example connector](configs/example.yaml) uses the topic template `commerce.
 | Event type | `OrderPaid` | Identify the business event within the stream |
 | Header | `correlation_id=checkout-42` | Correlate the event with the checkout request |
 
-Each connector uses **JSON** by default without a Schema Registry. Omit `serialization` or set `serialization.format` to `json`. **Apache Avro** with an external Schema Registry is [planned for v0.3.0](ROADMAP.md#event-encoding). See the [JSON example and schema rules](docs/architecture.md#kafka-contract).
+Each connector uses **JSON** by default without a Schema Registry. Omit `serialization` or set `serialization.format` to `json`. For **Apache Avro**, [pre-register a writer schema](docs/configuration.md#avro-writers) in an external Schema Registry and use a separate topic. See the [JSON example and schema rules](docs/architecture.md#kafka-contract).
 
 ## Documentation
 

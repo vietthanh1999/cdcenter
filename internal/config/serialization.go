@@ -41,7 +41,8 @@ func (s Serialization) ValidateFormat() error {
 	seen := make(map[EventRoute]bool)
 	for i, m := range s.Mappings {
 		key := EventRoute{m.Topic, m.EventType, m.EventVersion}
-		if seen[key] || strings.TrimSpace(m.Topic) == "" || strings.TrimSpace(m.EventType) == "" || m.EventVersion <= 0 || strings.TrimSpace(m.Subject) == "" || m.Subject == "." || m.Subject == ".." || m.Revision <= 0 {
+		if seen[key] || strings.TrimSpace(m.Topic) == "" || strings.TrimSpace(m.EventType) == "" || m.EventVersion <= 0 ||
+			strings.TrimSpace(m.Subject) == "" || m.Subject == "." || m.Subject == ".." || m.Revision <= 0 {
 			return fmt.Errorf("serialization.mappings[%d]: expected a unique route and a pinned writer", i)
 		}
 		seen[key] = true

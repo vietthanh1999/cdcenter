@@ -1,6 +1,6 @@
 # CDConnector architecture
 
-**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract) and [tracks transaction delivery](#transaction-delivery). The [Kafka producer](#kafka-producer) routes events by aggregate type and keys them by aggregate ID. The default encoder emits JSON. Avro and delivery-based checkpoints remain on the [roadmap](../ROADMAP.md).
+**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract) and [tracks transaction delivery](#transaction-delivery). The [Kafka producer](#kafka-producer) routes events by aggregate type and keys them by aggregate ID. The producer supports JSON by default and Avro with an external registry. Delivery-based checkpoints remain on the [roadmap](../ROADMAP.md).
 
 ## Responsibilities
 
@@ -24,11 +24,13 @@ The current executable validates configuration and exits. The entry point constr
 | [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput, maps columns and buffers rows until commit |
 | [internal/outbox](../internal/outbox) | Defines the application event, validates the envelope and parses optional headers |
 | [internal/relay](../internal/relay) | Defines the sink interface, submits committed batches and tracks per-record and transaction outcomes |
-| [internal/encoding](../internal/encoding) | Selects the value encoder and serializes the event envelope as JSON |
+| [internal/encoding](../internal/encoding) | Selects the value encoder and serializes the event envelope as JSON or framed Avro |
+| [internal/schemaregistry](../internal/schemaregistry) | Fetches pinned Avro writers and caches them per connector |
 | [internal/routing](../internal/routing) | Parses topic templates and resolves Kafka topic names and record keys from logical aggregate fields |
 | [internal/sink/kafka](../internal/sink/kafka) | Routes events, maps headers, sends records with franz-go and reports delivery outcomes |
 | [configs](../configs) | Example connector configuration shared with the tests |
 | [dev](../dev) | Local database initialization and the rollback check for [Compose](../compose.yaml) |
+| [examples/avro](../examples/avro) | Sample OrderPaid writer used by the integration suite |
 | [examples/sql](../examples/sql) | Application SQL shared by the guide and the rollback check |
 | [tests/capture](../tests/capture) | Exercises the PostgreSQL adapter from committed writes through domain events in an isolated Testcontainers database |
 | [tests/naming](../tests/naming) | Enforces the Go function and method naming rule across source and tests |
@@ -40,7 +42,6 @@ Introduce these packages as the corresponding behavior ships. Keep command parsi
 
 | Proposed package | Owns |
 | --- | --- |
-| `internal/schemaregistry` | External registry client, schema resolution and bounded cache for Avro |
 | `internal/checkpoint` | Tracking which consecutive transactions have received all required delivery acknowledgments |
 
 Connector lifecycle, bounded queues, ordering, retries and shutdown coordination are planned for the relay. The relay defines the interfaces it consumes. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. Only the checkpoint tracker decides which position is safe to send back to PostgreSQL.
@@ -191,7 +192,7 @@ Call `WaitForDelivery(ctx)` on the handle even after a submission error. It wait
 | A broker rejects one record | The wait returns an error even if every other callback succeeds. A successful flush cannot reverse the failure. |
 | A later transaction succeeds first | Its result belongs only to that attempt. [Checkpoint coordination](#checkpoints-and-recovery) remains planned. |
 
-Keep event data immutable until the accepted callbacks finish. A retry can duplicate an earlier successful record. Consumers should deduplicate by event ID. The encoder path propagates errors without a fallback. Real Schema Registry lookups depend on the planned Avro work.
+Keep event data immutable until the accepted callbacks finish. A retry can duplicate an earlier successful record. Consumers should deduplicate by event ID. The encoder path propagates errors without a fallback. The [delivery test](development.md#outbox-delivery-check) verifies both formats against disposable services.
 
 ## Kafka producer
 
@@ -203,7 +204,7 @@ The [key resolver](../internal/routing/key.go) copies the original UTF-8 bytes o
 
 The producer uses `acks=all` and franz-go’s default idempotent writes. The broker request timeout is 10 seconds. The 30-second delivery timeout is approximate because retries can back off and an in-flight request with an unknown outcome may need to finish to preserve sequence numbers. Use a context deadline to limit the wait for a flush. Close releases the client even when flushing fails and returns the flush error.
 
-Producer idempotence covers retries within a session. A replay after restart can still duplicate an event. Avro and checkpoint feedback remain planned.
+Producer idempotence covers retries within a session. A replay after restart can still duplicate an event. Checkpoint feedback remains planned.
 
 ## Kafka contract
 
@@ -240,15 +241,15 @@ The default JSON encoder produces this Kafka value, shown with indentation for r
 
 **JSON** embeds the payload as a JSON value, preserving nested objects and large integers. The encoder validates the event and writes `occurred_at` in UTC with fractional seconds when present. The envelope excludes Kafka headers, row images, connection settings and WAL coordinates. Application teams control payload content and should keep secrets out of events.
 
-**Avro is planned** under [ADR 0007](adr/0007-event-formats.md). The CLI currently rejects `avro`. Future connectors will require `serialization.schema_registry.url` for Avro and keep `serialization.schema_registry.auto_register` disabled. Keys, headers and routing will stay independent of the encoder.
-
-The planned Avro encoder will use an external Confluent-compatible Schema Registry. The application still writes JSON to the outbox. For each destination topic, event type and application version, operators map the event to a subject and pinned schema revision. This lets multiple event types share a topic. The registry schema ID, subject revision and application `event_version` have separate meanings.
+**Avro** uses an external Confluent-compatible Schema Registry as described in [ADR 0007](adr/0007-event-formats.md). The application still writes JSON to PostgreSQL. Each [writer mapping](configuration.md#avro-writers) binds a destination topic, event type and application version to a subject and pinned revision. The registry ID in the wire frame identifies that writer independently of the event version.
 
 1. Resolve the pinned writer schema and ID. Cache them by registry, subject and revision with bounded capacity. Never select the latest revision implicitly.
 2. Encode the entire event as an Avro record. Map the JSON payload to its declared Avro fields without lossy coercion. For the example above, the payload contains a numeric `order_id`.
 3. Prefix the binary record with a zero byte and the four-byte big-endian schema ID. Consumers use that ID to fetch the writer schema and decode the record.
 
-Validate schema compatibility before deployment and retain mappings and schemas for historical replay. Retry transient registry errors with bounded backoff. A missing mapping, incompatible payload or unresolved schema blocks delivery and checkpoint advancement for that transaction. Never fall back to JSON.
+Each connector owns a read-only [registry client](../internal/schemaregistry/client.go). It coalesces concurrent misses and caches up to 128 successful lookups in insertion order. Canceling a caller stops its wait. A shared request may finish for other callers within a five-second HTTP timeout. Responses are limited to 1 MiB. Errors distinguish temporary failures, access denial, missing schemas and invalid writers. Failed lookups are never cached. No automatic retry runs in this client.
+
+Validate schema compatibility before deployment and retain mappings and schemas for historical replay. A missing mapping, incompatible payload or unresolved schema blocks delivery and checkpoint advancement for that transaction. Never fall back to JSON.
 
 **Migration** requires a new topic. Provision its schemas and consumers, coordinate a cutover at a known delivery boundary and reconcile event IDs before retiring the old topic. Keep the previous route available for rollback. Reject conflicting formats on a shared topic within a configuration.
 

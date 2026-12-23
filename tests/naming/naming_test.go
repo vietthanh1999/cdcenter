@@ -17,9 +17,9 @@ import (
 // Keep the vocabulary explicit so two adjectives or two verbs cannot pass
 // just because the identifier contains a capital letter.
 var verbs = strings.Fields(`
- add apply begin build check clear close collect commit complete connect consume convert count create
+ add apply begin build capture check clear close collect commit complete connect consume convert count create
  decode delete discard encode ensure execute expand expect fetch find flush format fuzz get handle
- has insert is list load map matches merge open parse process project publish read receive refresh
+ has insert is list load map matches merge open parse process project publish read receive refresh register
  release remove reset resolve retry return run save send set split start stop store submit test update
  validate wait write
 `)
@@ -123,7 +123,7 @@ func TestFunctionNames(t *testing.T) {
 }
 
 func TestNameRules(t *testing.T) {
-	for _, name := range []string{"ValidateFormat", "MatchesTopic", "OpenRegistry", "ValidateEndpoint", "ResolveWriter", "TestRegistryCache", "SubmitTransaction", "WaitForDelivery", "ResolveEncoder", "OpenProducer", "completeEvent", "collectResult", "FlushEvents", "CloseSink", "ReadSlotPosition", "parseWALFrame", "getDSN", "runCLI", "TestCapture", "validateEvent"} {
+	for _, name := range []string{"captureHistory", "registerSchema", "ValidateFormat", "MatchesTopic", "OpenRegistry", "ValidateEndpoint", "ResolveWriter", "TestRegistryCache", "SubmitTransaction", "WaitForDelivery", "ResolveEncoder", "OpenProducer", "completeEvent", "collectResult", "FlushEvents", "CloseSink", "ReadSlotPosition", "parseWALFrame", "getDSN", "runCLI", "TestCapture", "validateEvent"} {
 		if problem := checkName(name); problem != "" {
 			t.Errorf("%s: %s", name, problem)
 		}
