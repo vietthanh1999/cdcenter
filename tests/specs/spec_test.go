@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-var specPath = regexp.MustCompile(`^docs/specs/[a-z0-9]+(-[a-z0-9]+)*\.md$`)
+var specPath = regexp.MustCompile(`^docs/specs/([0-9]{4}-)?[a-z][a-z0-9]*(-[a-z0-9]+)*\.md$`)
 var vietnamese = regexp.MustCompile(`(?i)[àáăâãđèéêìíòóôõơùúưýạ-ỹ]`)
 
 var specSections = []struct {
@@ -37,7 +37,7 @@ func validateSpecFile(path, body string) error {
 	}
 	title, _, _ := strings.Cut(body, "\n")
 	if !specPath.MatchString(path) || !strings.HasPrefix(title, "# ") || strings.TrimSpace(title[2:]) == "" {
-		return fmt.Errorf("%s needs a lowercase task slug and a title", path)
+		return fmt.Errorf("%s needs a title and a lowercase slug with an optional four-digit issue prefix", path)
 	}
 	sections := strings.Split(body, "\n## ")[1:]
 	if len(sections) != len(specSections) {

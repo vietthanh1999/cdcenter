@@ -37,3 +37,22 @@ func TestSpecValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestSpecFileNames(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		valid bool
+	}{
+		{"0001-go-module.md", true},
+		{"0010-logical-slot.md", true},
+		{"backfill-feature-specs.md", true},
+		{"1-go-module.md", false},
+		{"10-logical-slot.md", false},
+		{"001-topic.md", false},
+		{"0001.md", false},
+	} {
+		if specPath.MatchString("docs/specs/"+tc.name) != tc.valid {
+			t.Errorf("unexpected spec filename validation for %s", tc.name)
+		}
+	}
+}

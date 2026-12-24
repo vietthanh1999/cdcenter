@@ -28,7 +28,7 @@ Không viết lại lịch sử commit, thay đổi mã chạy, đóng issue hay
 
 - [x] Có đủ 25 bản hồi cứu riêng, không trùng mã issue và có liên kết tra cứu.
 - [x] Tất cả đặc tả qua kiểm tra cấu trúc và liên kết. Phạm vi kiểm thử được mô tả đúng với bằng chứng.
-- [ ] Danh sách tệp theo tên giữ đúng thứ tự số issue, bao gồm #24. Lint từ chối tiền tố thiếu chữ số.
+- [x] Danh sách tệp theo tên giữ đúng thứ tự số issue, bao gồm #24. Lint từ chối tiền tố thiếu chữ số.
 
 ## 8. Chiến lược kiểm thử
 

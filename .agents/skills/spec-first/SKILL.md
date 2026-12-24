@@ -7,7 +7,7 @@ Read the [workflow](../../../docs/spec-first.md), affected [guides](../../../doc
 
 ## Draft the contract
 
-Use the [Vietnamese template](../../../docs/spec-template.md) for every task. Apply the synthesis approach in [to-spec](../to-spec/SKILL.md) to agreed requirements. Identify the actor, desired outcome, observable behavior and failure modes. Explain design choices through stable interfaces. Prefer an existing test boundary that shows the outcome. Map each acceptance checkbox to a test or manual observation. For small tasks, one concrete sentence per section can suffice.
+Prefix issue-backed filenames with the four-digit issue number and a hyphen, such as `0025-transaction-ack.md`. Use the slug alone for unnumbered work. Use the [Vietnamese template](../../../docs/spec-template.md) for every task. Apply the synthesis approach in [to-spec](../to-spec/SKILL.md) to agreed requirements. Identify the actor, desired outcome, observable behavior and failure modes. Explain design choices through stable interfaces. Prefer an existing test boundary that shows the outcome. Map each acceptance checkbox to a test or manual observation. For small tasks, one concrete sentence per section can suffice.
 
 ## Choose the unit of work
 

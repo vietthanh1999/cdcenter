@@ -4,7 +4,7 @@ Every new task starts with a Vietnamese spec, including fixes, refactors, CI and
 
 ## Define a verifiable outcome
 
-Read the issue, [glossary](GLOSSARY.md), relevant guides and [decisions](adr). Copy the [Vietnamese template](spec-template.md) to `docs/specs/<task>.md`. Use a lowercase hyphenated slug and include the issue number when available, such as `24-checkpoint-recovery.md`. See [a completed example](specs/project-guardrails.md).
+Read the issue, [glossary](GLOSSARY.md), relevant guides and [decisions](adr). Copy the [Vietnamese template](spec-template.md) to `docs/specs/<task>.md`. Use a lowercase hyphenated slug. For issue-backed tasks, pad the issue number to four digits so filenames sort numerically, for example `0001-go-module.md`, `0010-logical-slot.md` and `0024-lsn-checkpoint-manager.md`. Keep the original issue number in the title and GitHub links. For tasks without an issue, use the slug alone. See [a completed example](specs/project-guardrails.md).
 
 Keep the nine numbered level-two headings in order and replace every `[Cần điền]` prompt. Write Vietnamese prose under each heading. Preserve literal identifiers and commands. Small changes can use one sentence per section. Explain why a risk or dependency is absent when relevant.
 
