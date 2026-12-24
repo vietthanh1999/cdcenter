@@ -42,3 +42,10 @@ func (t TopicTemplate) ResolveTopic(aggregateType string) (string, error) {
 	}
 	return name, nil
 }
+
+// MatchesTopic checks whether a concrete destination is reachable by this template.
+func (t TopicTemplate) MatchesTopic(topic string) bool {
+	aggregate := strings.TrimSuffix(strings.TrimPrefix(topic, t.prefix), t.suffix)
+	resolved, err := t.ResolveTopic(aggregate)
+	return err == nil && resolved == topic
+}

@@ -79,6 +79,8 @@ func TestConfigReference(t *testing.T) {
 				fields[name] = true
 				if f.Type == reflect.TypeOf([]config.Connector{}) {
 					collectFields(f.Type.Elem(), "")
+				} else if f.Type.Kind() == reflect.Slice && f.Type.Elem().Kind() == reflect.Struct {
+					collectFields(f.Type.Elem(), name+".")
 				}
 			}
 		}
@@ -111,7 +113,7 @@ func TestArchitecture(t *testing.T) {
 	if err := event.ValidateEvent(); err != nil {
 		t.Fatalf("invalid Kafka event: %v", err)
 	}
-	encodeValue, err := encoding.ResolveEncoder("")
+	encodeValue, err := encoding.ResolveEncoder(config.Serialization{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,5 +246,28 @@ func TestRelayDiagramName(t *testing.T) {
 	diagram := readFile(t, "docs/images/outbox-relay.svg")
 	if !strings.Contains(diagram, ">CDConnector</text>") {
 		t.Fatal("label the relay CDConnector in the diagram")
+	}
+}
+
+func TestAvroConfigExample(t *testing.T) {
+	t.Setenv("POSTGRES_DSN", "postgres://localhost/commerce")
+	t.Setenv("SCHEMA_REGISTRY_URL", "http://127.0.0.1:1/apis/ccompat/v7")
+	example := readFile(t, "configs/example.yaml")
+	block := strings.TrimSpace(readBlock(t, "docs/configuration.md", "yaml"))
+	example = strings.Replace(example, "serialization:\n      format: json", strings.ReplaceAll(block, "\n", "\n    "), 1)
+	example = strings.Replace(example, "commerce.{{aggregate_type}}.events.v1", "commerce.{{aggregate_type}}.events.v2", 1)
+	path := filepath.Join(t.TempDir(), "avro.yaml")
+	if err := os.WriteFile(path, []byte(example), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.LoadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.ValidateConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Connectors[0].Serialization.Format != "avro" {
+		t.Fatal("expected documented Avro settings")
 	}
 }

@@ -19,6 +19,12 @@ import (
 )
 
 func TestCommittedOutboxCapture(t *testing.T) {
+	connector, batches := captureHistory(t, true)
+	checkSinkDelivery(t, connector.Name, batches[0])
+}
+
+func captureHistory(t *testing.T, includeReceipt bool) (config.Connector, []postgres.EventBatch) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
 	db, err := pgcontainer.Run(ctx, "postgres:17-alpine",
@@ -60,7 +66,11 @@ func TestCommittedOutboxCapture(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer writer.Close(context.Background())
-	paidID := writeHistory(t, ctx, writer)
+	paidID := writeHistory(t, ctx, writer, includeReceipt)
+	expected := 1
+	if includeReceipt {
+		expected++
+	}
 
 	// A final committed event proves the reader crossed the cleanup transaction.
 	// A timeout alone cannot prove that earlier operations produced no events.
@@ -81,19 +91,22 @@ func TestCommittedOutboxCapture(t *testing.T) {
 	if !errors.Is(err, reachedMarker) {
 		t.Fatalf("reading through marker: %v", err)
 	}
-	if len(batches) != 2 || len(batches[0].Events) != 2 || len(batches[1].Events) != 1 {
-		t.Fatalf("expected one two-event transaction followed by the marker, got %+v", batches)
+	if len(batches) != 2 || len(batches[0].Events) != expected || len(batches[1].Events) != 1 {
+		t.Fatalf("expected one payment transaction followed by the marker, got %+v", batches)
 	}
 	first, last := batches[0], batches[1]
 	if first.XID == last.XID || first.EndLSN <= start || last.EndLSN <= first.EndLSN {
 		t.Fatal("unexpected transaction boundaries")
 	}
-	paid, receipt := first.Events[0], first.Events[1]
+	paid := first.Events[0]
 	if paid.ID != paidID || paid.EventType != "OrderPaid" || paid.AggregateID != "1001" || paid.Headers["correlation_id"] != "checkout-42" ||
-		receipt.ID != receiptID || receipt.EventType != "ReceiptIssued" || last.Events[0].ID != markerID {
+		last.Events[0].ID != markerID {
 		t.Fatalf("unexpected event identity or order: %+v", batches)
 	}
-	checkSinkDelivery(t, connector.Name, first)
+
+	if includeReceipt && (first.Events[1].ID != receiptID || first.Events[1].EventType != "ReceiptIssued") {
+		t.Fatal("missing committed receipt")
+	}
 	var confirmed string
 	if err := writer.QueryRow(ctx, "SELECT confirmed_flush_lsn::text FROM pg_replication_slots WHERE slot_name=$1", source.Slot).Scan(&confirmed); err != nil {
 		t.Fatal(err)
@@ -101,6 +114,7 @@ func TestCommittedOutboxCapture(t *testing.T) {
 	if confirmed != start.String() {
 		t.Fatalf("capture advanced slot from %s to %s", start, confirmed)
 	}
+	return connector, batches
 }
 
 const (
@@ -110,7 +124,7 @@ const (
 
 // Write the complete history before reading. Even rows removed by retention
 // must be captured from WAL if their insert committed after slot creation.
-func writeHistory(t *testing.T, ctx context.Context, conn *pgx.Conn) string {
+func writeHistory(t *testing.T, ctx context.Context, conn *pgx.Conn, includeReceipt bool) string {
 	t.Helper()
 	pay, err := os.ReadFile("../../examples/sql/pay-order.sql")
 	if err != nil {
@@ -139,6 +153,9 @@ func writeHistory(t *testing.T, ctx context.Context, conn *pgx.Conn) string {
 		if err := tx.QueryRow(ctx, "SELECT id::text FROM public.outbox_events WHERE event_type='OrderPaid'").Scan(&paidID); err != nil {
 			return err
 		}
+		if !includeReceipt {
+			return nil
+		}
 		_, err := tx.Exec(ctx, insert, receiptID, "ReceiptIssued")
 		return err
 	})
@@ -150,7 +167,11 @@ func writeHistory(t *testing.T, ctx context.Context, conn *pgx.Conn) string {
 		t.Fatalf("business-only write: %v, %v", tag, err)
 	}
 	tag, err = conn.Exec(ctx, "DELETE FROM public.outbox_events WHERE aggregate_id='1001'")
-	if err != nil || tag.RowsAffected() != 2 {
+	expected := int64(1)
+	if includeReceipt {
+		expected++
+	}
+	if err != nil || tag.RowsAffected() != expected {
 		t.Fatalf("cleanup: %v, %v", tag, err)
 	}
 	if _, err := conn.Exec(ctx, insert, markerID, "CaptureMarker"); err != nil {

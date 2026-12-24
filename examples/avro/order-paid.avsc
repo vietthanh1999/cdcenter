@@ -1,0 +1,18 @@
+{
+  "type": "record",
+  "name": "OrderPaid",
+  "namespace": "commerce.order.v1",
+  "fields": [
+    {"name": "event_id", "type": "string"},
+    {"name": "event_type", "type": "string"},
+    {"name": "event_version", "type": "long"},
+    {"name": "aggregate_type", "type": "string"},
+    {"name": "aggregate_id", "type": "string"},
+    {"name": "occurred_at", "type": "string"},
+    {"name": "payload", "type": {
+      "type": "record",
+      "name": "Payment",
+      "fields": [{"name": "order_id", "type": "long"}]
+    }}
+  ]
+}

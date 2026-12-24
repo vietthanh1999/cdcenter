@@ -8,8 +8,6 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
-
-	"github.com/vietthanh1999/cdconnector/internal/encoding"
 )
 
 // LoadConfig reads one YAML document without including configuration values in errors.
@@ -43,7 +41,7 @@ func LoadConfig(path string) (*Config, error) {
 	}
 	for i := range cfg.Connectors {
 		if cfg.Connectors[i].Serialization.Format == "" {
-			cfg.Connectors[i].Serialization.Format = encoding.DefaultFormat
+			cfg.Connectors[i].Serialization.Format = DefaultFormat
 		}
 	}
 	return &cfg, nil

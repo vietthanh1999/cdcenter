@@ -30,7 +30,7 @@ var _ relay.Sink = (*Producer)(nil)
 
 // OpenProducer verifies broker connectivity before accepting events.
 func OpenProducer(ctx context.Context, cfg config.Sink, serialization config.Serialization) (*Producer, error) {
-	encodeValue, err := encoding.ResolveEncoder(serialization.Format)
+	encodeValue, err := encoding.ResolveEncoder(serialization)
 	if err != nil {
 		return nil, err
 	}

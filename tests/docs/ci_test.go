@@ -23,7 +23,7 @@ func TestDocumentedCI(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for target, job := range map[string]string{"postgres-check": "postgres", "capture-check": "postgres", "kafka-check": "kafka"} {
+	for target, job := range map[string]string{"postgres-check": "postgres", "capture-check": "postgres", "kafka-check": "kafka", "e2e-check": "kafka"} {
 		command := "make " + target
 		found := false
 		for _, step := range workflow.Jobs[job].Steps {

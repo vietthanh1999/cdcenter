@@ -2,7 +2,7 @@
 
 The CLI accepts one YAML mapping. Start with the [tested example](../configs/example.yaml) and [run the checker](development.md#validate-a-connector). Paths below are relative to each entry in `connectors`, except for the root fields `connectors` and `metrics.*`. Each required outbox mapping must name a distinct column. Configuring delivery options does not start a producer.
 
-The [JSON encoder](architecture.md#value-encoding) needs no registry or network access. Existing connectors can omit the entire `serialization` block. The CLI rejects `avro` and other unsupported formats during offline validation.
+The [JSON encoder](architecture.md#value-encoding) needs no registry or network access. Existing connectors can omit the entire `serialization` block. The CLI validates [Avro settings](#avro-writers) offline. Only the running adapter looks up writer schemas.
 
 | Field | Current rule or purpose |
 | --- | --- |
@@ -23,7 +23,15 @@ The [JSON encoder](architecture.md#value-encoding) needs no registry or network 
 | `outbox.headers` | Optional column of Kafka headers. Omit when unused. |
 | `pipeline.workers` | Positive worker count. |
 | `pipeline.buffer_size` | Positive queue capacity in events. The adapter’s [per-transaction limits](architecture.md#transaction-buffering) are supplied in Go and have no YAML settings yet. |
-| `serialization.format` | Use `json` (default). An omitted or empty setting selects JSON for this connector. |
+| `serialization.format` | Use `json` (default) or `avro`. An omitted or empty setting selects JSON. |
+| `serialization.schema_registry.url` | Required HTTP(S) base URL for Avro. Use HTTPS in production. |
+| `serialization.schema_registry.auto_register` | Omit or set to `false`. Registration is an operator action. |
+| `serialization.mappings` | Nonempty list for Avro. Omit for JSON. Fields below apply to each entry. |
+| `serialization.mappings.topic` | Exact destination matching the topic template. |
+| `serialization.mappings.event_type` | Nonblank application event type. |
+| `serialization.mappings.event_version` | Positive application version. Each topic, event type and version must be unique together. |
+| `serialization.mappings.subject` | Registry subject for the writer. |
+| `serialization.mappings.revision` | Positive pinned subject version. Never use `latest`. |
 | `sink.type` | Use `kafka`. |
 | `sink.brokers` | Nonempty list of nonblank broker addresses. |
 | `sink.topic_template` | Exactly one `{{aggregate_type}}` token. Prefix and suffix may use ASCII letters, digits, dots, underscores and hyphens. |
@@ -87,3 +95,33 @@ At publish time the producer substitutes the nonempty aggregate type verbatim. T
 Set `sink.partition_key` to the logical field `aggregate_id`, even when the source column has a different name. For example, with `outbox.aggregate_id: order_ref`, a text value of `001001` in `order_ref` produces the six UTF-8 bytes of `001001`. It remains distinct from `1001`.
 
 The producer preserves case, leading zeros, Unicode spelling and surrounding whitespace. A missing, blank or invalid UTF-8 ID rejects the event before encoding or publication. The event ID is never a fallback key. Keep the partitioner and partition count stable to preserve the partition assignment for a given key within a topic.
+
+## Avro writers
+
+Pre-register [OrderPaid](../examples/avro/order-paid.avsc) with a Confluent-compatible registry. For a fresh subject, define `SCHEMA_REGISTRY_URL` as the API base URL and run the following from the repository root with curl and jq.
+
+```sh
+jq -Rs '{schemaType:"AVRO", schema:.}' examples/avro/order-paid.avsc |
+  curl -fsS -H 'Content-Type: application/json' --data-binary @- \
+    "$SCHEMA_REGISTRY_URL/subjects/commerce.order.events.v2-OrderPaid/versions"
+```
+
+In the [example connector](../configs/example.yaml), change `sink.topic_template` to `commerce.{{aggregate_type}}.events.v2` and replace the connector’s serialization block with the following. The example assumes subject revision 1. Confirm the revision separately from the ID returned by registration.
+
+```yaml
+serialization:
+  format: avro
+  schema_registry:
+    url: ${SCHEMA_REGISTRY_URL}
+    auto_register: false
+  mappings:
+    - topic: commerce.order.events.v2
+      event_type: OrderPaid
+      event_version: 1
+      subject: commerce.order.events.v2-OrderPaid
+      revision: 1
+```
+
+Add a mapping for each additional event type or version. The same Avro topic can carry multiple event types. A JSON template in the same configuration cannot match any mapped Avro topic.
+
+The envelope uses strings for IDs, event and aggregate types, and the UTC RFC 3339 timestamp. `event_version` is a long. Payloads support records, arrays, strings, booleans and exact signed Avro int and long values. All record fields must match. Missing or extra fields, out-of-range numbers, fractional values, unions, logical types and other unsupported types fail delivery. Use a string for exact decimal values when the application contract permits it. The producer never falls back to JSON. See [wire framing and lookup errors](architecture.md#value-encoding).

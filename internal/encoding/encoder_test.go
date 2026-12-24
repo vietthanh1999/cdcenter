@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vietthanh1999/cdconnector/internal/config"
 	"github.com/vietthanh1999/cdconnector/internal/encoding"
 	"github.com/vietthanh1999/cdconnector/internal/outbox"
 )
@@ -22,7 +23,7 @@ func TestJSONValue(t *testing.T) {
 		Headers:    map[string]string{"correlation_id": "checkout-42"},
 	}
 	for _, format := range []string{"", "json"} {
-		encodeValue, err := encoding.ResolveEncoder(format)
+		encodeValue, err := encoding.ResolveEncoder(config.Serialization{Format: format})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -37,7 +38,7 @@ func TestJSONValue(t *testing.T) {
 }
 
 func TestInvalidEvent(t *testing.T) {
-	encodeValue, err := encoding.ResolveEncoder("json")
+	encodeValue, err := encoding.ResolveEncoder(config.Serialization{Format: "json"})
 	if err != nil {
 		t.Fatal(err)
 	}

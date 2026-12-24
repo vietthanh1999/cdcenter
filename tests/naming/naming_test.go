@@ -17,22 +17,22 @@ import (
 // Keep the vocabulary explicit so two adjectives or two verbs cannot pass
 // just because the identifier contains a capital letter.
 var verbs = strings.Fields(`
- add apply begin build check clear close collect commit complete connect consume convert count create
+ add apply begin build capture check clear close collect commit complete connect consume convert count create
  decode delete discard encode ensure execute expand expect fetch find flush format fuzz get handle
- has insert is list load map merge open parse process project publish read receive refresh
+ has insert is list load map matches merge open parse process project publish read receive refresh register
  release remove reset resolve retry return run save send set split start stop store submit test update
  validate wait write
 `)
 
 var nouns = strings.Fields(`
- aggregate aggregates application architecture batch batches block buffer bytes capture ci cli
+ aggregate aggregates application architecture batch batches block cache buffer bytes capture ci cli
  column columns command commit config configuration connection connections connector connectors
- data database decoder delivery domain dsn encoder error errors event events example examples failure field fields
- file files fixture frame frames handler header headers help history id ids insert inserts keepalive key keys
+ data database decoder delivery domain dsn encoder endpoint error errors event events example examples failure field fields
+ file files fixture format frame frames handler header headers help history id ids insert inserts keepalive key keys
  limits links list logger logs lsn mapping mappings message messages metadata name names order
- outbox payload position producer progress publication publications record records relation reply result results row rows
+ outbox payload position producer progress publication publications record records registry relation reply result results row rows
  schema session sessions sink slot slots sql state status stream table test tests timestamp topic
- transaction transactions tuple validation value values version wal word words
+ transaction transactions tuple validation value values version wal word words writer
 `)
 
 var (
@@ -123,7 +123,7 @@ func TestFunctionNames(t *testing.T) {
 }
 
 func TestNameRules(t *testing.T) {
-	for _, name := range []string{"SubmitTransaction", "WaitForDelivery", "ResolveEncoder", "OpenProducer", "completeEvent", "collectResult", "FlushEvents", "CloseSink", "ReadSlotPosition", "parseWALFrame", "getDSN", "runCLI", "TestCapture", "validateEvent"} {
+	for _, name := range []string{"captureHistory", "registerSchema", "ValidateFormat", "MatchesTopic", "OpenRegistry", "ValidateEndpoint", "ResolveWriter", "TestRegistryCache", "SubmitTransaction", "WaitForDelivery", "ResolveEncoder", "OpenProducer", "completeEvent", "collectResult", "FlushEvents", "CloseSink", "ReadSlotPosition", "parseWALFrame", "getDSN", "runCLI", "TestCapture", "validateEvent"} {
 		if problem := checkName(name); problem != "" {
 			t.Errorf("%s: %s", name, problem)
 		}

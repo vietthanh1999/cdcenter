@@ -6,9 +6,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-
-	"github.com/vietthanh1999/cdconnector/internal/encoding"
-	"github.com/vietthanh1999/cdconnector/internal/routing"
 )
 
 // ValidateConfig checks the expanded configuration without contacting external services.
@@ -30,6 +27,9 @@ func (cfg *Config) ValidateConfig() error {
 		if err := c.validateConnector(); err != nil {
 			return fmt.Errorf("connectors[%d].%w", i, err)
 		}
+	}
+	if err := validateTopicFormats(cfg.Connectors); err != nil {
+		return err
 	}
 	if cfg.Metrics.Enabled && (cfg.Metrics.Port < 1 || cfg.Metrics.Port > 65535) {
 		return errors.New("metrics.port: must be between 1 and 65535 when metrics are enabled")
@@ -62,13 +62,10 @@ func (c Connector) validateConnector() error {
 	case c.Sink.Type != "kafka":
 		return errors.New("sink.type: must be kafka")
 	}
-	if _, err := encoding.ResolveEncoder(c.Serialization.Format); err != nil {
+	if err := c.Serialization.ValidateFormat(); err != nil {
 		return err
 	}
 	if err := c.Sink.ValidateProducer(); err != nil {
-		return err
-	}
-	if _, err := routing.ParseTopicTemplate(c.Sink.TopicTemplate); err != nil {
 		return err
 	}
 	if c.Delivery.Guarantee != "at_least_once" {

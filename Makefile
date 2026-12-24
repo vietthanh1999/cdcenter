@@ -64,3 +64,11 @@ kafka-check:
 codegraph:
 	@if [ -d .codegraph ]; then codegraph sync .; else codegraph init .; fi
 	codegraph status .
+
+.PHONY: e2e-check
+e2e-check:
+	@set -eu; \
+	export COMPOSE_PROJECT_NAME="cdconnector-e2e-$$$$" CDC_KAFKA_PORT="$${CDC_E2E_KAFKA_PORT:-39092}"; \
+	trap 'docker compose down -v' EXIT; \
+	docker compose up -d --wait kafka; \
+	CDC_TEST_KAFKA_BROKER="127.0.0.1:$$CDC_KAFKA_PORT" go test -race -count=1 -tags 'integration e2e' -run '^TestOutboxDelivery$$' ./tests/capture
