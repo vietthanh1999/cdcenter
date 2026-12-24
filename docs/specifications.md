@@ -61,3 +61,4 @@ The following 25 entries describe the implementation at [ab78dc3](https://github
 - [Kiểm soát chất lượng mã và quy trình viết đặc tả](specs/project-guardrails.md)
 - [Chuẩn hóa đặc tả tiếng Việt và tích hợp ba skill của Matt Pocock](specs/spec-first-workflow.md)
 - [Bổ sung đặc tả hồi cứu cho các chức năng đã triển khai](specs/backfill-feature-specs.md)
+- [Bổ sung tiêu chí còn thiếu trong các đặc tả hồi cứu](specs/complete-feature-specs.md)

@@ -30,10 +30,13 @@ Không bảo đảm loại bỏ trùng lặp qua lần khởi động lại ho�
 
 - [x] Consumer thử nghiệm đọc được bản ghi với khóa mong đợi từ broker cục bộ.
 - [x] Broker không khả dụng gây lỗi có giới hạn chờ. Lỗi flush được trả về khi đóng.
+- [x] Producer yêu cầu xác nhận từ mọi bản sao đồng bộ, bật ghi idempotent và giới hạn thời gian của từng yêu cầu cùng thời gian giao bản ghi.
 
 ## 8. Chiến lược kiểm thử
 
 Chạy `make kafka-check` để kiểm tra `TestProducerDelivery`. Chạy `go test ./internal/sink/kafka` với `TestUnavailableBrokerFailsStartupAndDelivery` và `TestProducerCloseFailure`.
+
+`TestProducerConfig` đọc lại các tùy chọn này từ client.
 
 ## 9. Rủi ro và khả năng tương thích
 

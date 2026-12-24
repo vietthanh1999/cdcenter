@@ -26,9 +26,9 @@ Không thay đổi mã, kiểm thử hay hướng dẫn sử dụng. Không vi�
 
 ## 7. Tiêu chí nghiệm thu
 
-- [ ] Từng yêu cầu nghiệm thu của các issue #1 đến #26, #66 và #67 có tiêu chí tương ứng trong đặc tả.
-- [ ] Mọi phép thử được viện dẫn thêm đều tồn tại và chạy thành công tại mốc ab78dc3.
-- [ ] Các đặc tả qua kiểm tra cấu trúc, liên kết và có trong mục lục.
+- [x] Từng yêu cầu nghiệm thu của các issue #1 đến #26, #66 và #67 có tiêu chí tương ứng trong đặc tả.
+- [x] Mọi phép thử được viện dẫn thêm đều tồn tại và chạy thành công tại mốc ab78dc3.
+- [x] Các đặc tả qua kiểm tra cấu trúc, liên kết và có trong mục lục.
 
 ## 8. Chiến lược kiểm thử
 

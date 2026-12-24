@@ -30,10 +30,14 @@ Không thêm ảnh dòng trước và sau thay đổi, thông tin kết nối ho
 
 - [x] Bỏ trống lựa chọn định dạng và đặt json cho cùng byte đầu ra. Định dạng lạ bị từ chối ngoại tuyến.
 - [x] Số nguyên lớn, cấu trúc lồng nhau và phiên bản được bảo toàn. Headers không lẫn vào giá trị.
+- [x] Đầu ra khớp mẫu chuẩn với thời điểm UTC và payload không bị mã hóa hai lần. Giá trị không chứa headers, thông tin kết nối hay tọa độ WAL.
+- [x] Đường JSON khởi tạo và giao sự kiện khi chưa có registry nào chạy.
 
 ## 8. Chiến lược kiểm thử
 
 Chạy `go test ./internal/encoding ./internal/config` để so sánh `TestJSONValue` và `TestConnectorFormat`. Dùng `make e2e-check` đọc headers qua consumer độc lập trước khi khởi động registry.
+
+`TestJSONValue` so sánh từng byte với tệp mẫu. `TestOutboxDelivery` hoàn tất phần JSON trước khi khởi động registry.
 
 ## 9. Rủi ro và khả năng tương thích
 

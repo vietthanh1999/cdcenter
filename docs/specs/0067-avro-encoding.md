@@ -32,10 +32,15 @@ Không trộn JSON và Avro trên cùng tuyến đã cấu hình, không dùng J
 
 - [x] Bộ giải mã độc lập đọc đúng hai loại sự kiện trên cùng topic Avro cùng phiên bản, thời gian UTC, khóa, headers và payload có kiểu.
 - [x] Cấu hình thiếu ánh xạ, payload không tương thích hoặc registry lỗi không tạo bản ghi thành công.
+- [x] Số nguyên 64 bit lớn trong payload lồng nhau được giữ chính xác. Giá trị vượt phạm vi hoặc cần làm tròn bị từ chối.
+- [x] Cấu hình trộn JSON và Avro trên cùng topic, URL không hợp lệ hoặc bật tự đăng ký bị từ chối. Bỏ trống định dạng vẫn chọn JSON.
+- [x] Tài liệu có cách đăng ký trước và schema OrderPaid mẫu được dùng trực tiếp trong kiểm thử.
 
 ## 8. Chiến lược kiểm thử
 
 Chạy `go test ./internal/config ./internal/encoding ./internal/sink/kafka` với `TestAvroConfig`, `TestAvroEvent` và `TestSchemaLookupFailureStopsSubmissionBeforeEnqueue`. Dùng `make e2e-check` để đối chiếu kết quả qua goavro.
+
+`TestAvroEvent` dùng schema mẫu và giải mã độc lập. `TestAvroConfig` cùng `TestSerializationConfig` kiểm tra các tổ hợp cấu hình. Đối chiếu [hướng dẫn cấu hình Avro](../configuration.md#avro-writers).
 
 ## 9. Rủi ro và khả năng tương thích
 

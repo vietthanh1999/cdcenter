@@ -32,10 +32,15 @@ Không tự đăng ký, tự thử lại hoặc lưu lỗi vào cache. JSON ho�
 
 - [x] Cache có giới hạn, tách biệt endpoint và gộp yêu cầu đồng thời. Lượt tra cứu lỗi có thể thành công ở lượt tiếp theo.
 - [x] Revision đã ghim được sử dụng ngay cả khi có revision khác. Lỗi không tiết lộ thông tin đăng nhập.
+- [x] Hủy một lần tra cứu trả về ngay lỗi context của người gọi đó.
+- [x] Lỗi tạm thời, thiếu schema, từ chối truy cập và ánh xạ không hợp lệ được phân biệt bằng các lỗi riêng.
+- [x] Tra cứu chỉ dùng yêu cầu đọc đúng revision đã ghim và không đăng ký schema. JSON khởi tạo và giao sự kiện mà không cần registry.
 
 ## 8. Chiến lược kiểm thử
 
 Chạy `go test -race ./internal/schemaregistry` với `TestRegistryCache`, `TestRegistryFailureRecovery` và `TestRegistryCancellation`. Dùng `make e2e-check` đối chiếu writer trên registry thật và đường JSON độc lập.
+
+`TestRegistryCancellation` kiểm tra việc hủy. `TestRegistryFailureRecovery` đối chiếu mã HTTP với từng loại lỗi. `TestRegistryCache` từ chối mọi yêu cầu khác GET tới revision đã ghim.
 
 ## 9. Rủi ro và khả năng tương thích
 
