@@ -2,6 +2,7 @@ package specs_test
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,22 +14,54 @@ import (
 var specPath = regexp.MustCompile(`^docs/specs/[a-z0-9]+(-[a-z0-9]+)*\.md$`)
 var vietnamese = regexp.MustCompile(`(?i)[àáăâãđèéêìíòóôõơùúưýạ-ỹ]`)
 
-func checkSpecFile(t *testing.T, path, body string) {
-	t.Helper()
+var specSections = []struct {
+	heading      string
+	requiredLine *regexp.Regexp
+	hint         string
+}{
+	{"1. Bối cảnh và vấn đề", nil, ""},
+	{"2. Mục tiêu và giải pháp", nil, ""},
+	{"3. User Stories", regexp.MustCompile(`(?m)^1\. +\S`), "start the numbered list with '1. '"},
+	{"4. Hành vi mong đợi", nil, ""},
+	{"5. Quyết định thiết kế và kiến trúc", nil, ""},
+	{"6. Phạm vi loại trừ", nil, ""},
+	{"7. Tiêu chí nghiệm thu", regexp.MustCompile(`(?m)^- \[[ xX]\] +\S`), "include a checkbox such as '- [ ] ...'"},
+	{"8. Chiến lược kiểm thử", nil, ""},
+	{"9. Rủi ro và khả năng tương thích", nil, ""},
+}
+
+func validateSpecFile(path, body string) error {
 	body = strings.ReplaceAll(body, "\r\n", "\n")
 	if strings.Contains(body, "[Cần điền]") {
-		t.Errorf("%s still contains template prompts", path)
+		return fmt.Errorf("%s still contains template prompts", path)
 	}
 	title, _, _ := strings.Cut(body, "\n")
 	if !specPath.MatchString(path) || !strings.HasPrefix(title, "# ") || strings.TrimSpace(title[2:]) == "" {
-		t.Errorf("%s needs a lowercase task slug and a title", path)
+		return fmt.Errorf("%s needs a lowercase task slug and a title", path)
 	}
-	for _, heading := range []string{"Bối cảnh", "Mục tiêu và phạm vi", "Hành vi mong đợi", "Tiêu chí nghiệm thu", "Kế hoạch kiểm thử"} {
-		_, rest, found := strings.Cut(body, "\n## "+heading+"\n")
-		section, _, _ := strings.Cut(rest, "\n## ")
-		if !found || !vietnamese.MatchString(section) {
-			t.Errorf("%s needs Vietnamese content under ## %s", path, heading)
+	sections := strings.Split(body, "\n## ")[1:]
+	if len(sections) != len(specSections) {
+		return fmt.Errorf("%s needs %d sections, found %d", path, len(specSections), len(sections))
+	}
+	for i, rule := range specSections {
+		heading, content, _ := strings.Cut(sections[i], "\n")
+		if heading != rule.heading {
+			return fmt.Errorf("%s expected ## %s, got ## %s", path, rule.heading, heading)
 		}
+		if !vietnamese.MatchString(content) {
+			return fmt.Errorf("%s needs Vietnamese content under ## %s", path, heading)
+		}
+		if rule.requiredLine != nil && !rule.requiredLine.MatchString(content) {
+			return fmt.Errorf("%s under ## %s: %s", path, heading, rule.hint)
+		}
+	}
+	return nil
+}
+
+func checkSpecFile(t *testing.T, path, body string) {
+	t.Helper()
+	if err := validateSpecFile(path, body); err != nil {
+		t.Error(err)
 	}
 }
 

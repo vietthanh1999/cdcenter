@@ -4,7 +4,7 @@
 
 ## Task spec
 
-<!-- Link docs/specs/<task>.md. Identify the tests or review evidence for each acceptance criterion. -->
+<!-- Link docs/specs/<task>.md. Map each numbered story to its acceptance criteria and test evidence. Note any remaining compatibility risks. -->
 
 ## What changed and why?
 

@@ -27,9 +27,9 @@ Không thay đổi hành vi CDC, không tạo ticket từ xa và không sửa n�
 
 ## 7. Tiêu chí nghiệm thu
 
-- [ ] Ba skill và metadata trùng với phiên bản đã ghim.
-- [ ] Mẫu, skill điều phối, hướng dẫn đóng góp và quy tắc lint cùng mô tả chín mục.
-- [ ] Kiểm thử chấp nhận đặc tả hợp lệ và từ chối các trường hợp sai đã nêu.
+- [x] Ba skill và metadata trùng với phiên bản đã ghim.
+- [x] Mẫu, skill điều phối, hướng dẫn đóng góp và quy tắc lint cùng mô tả chín mục.
+- [x] Kiểm thử chấp nhận đặc tả hợp lệ và từ chối các trường hợp sai đã nêu.
 
 ## 8. Chiến lược kiểm thử
 

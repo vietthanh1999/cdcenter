@@ -19,7 +19,7 @@ On success, stderr receives one JSON record per connector with time, level, mess
 
 ## Project lint
 
-Run `make spec-check` to validate every Vietnamese task spec. Run `SPEC_BASE=origin/main make spec-check` to include commit order. For stacked branches, use the actual PR target in place of `origin/main`. The PR lint step supplies both commit IDs. Branch pushes check content only.
+Run `make spec-check` to validate every [Vietnamese task spec](spec-first.md) and the nine-section [template](spec-template.md). The same tests run under `make lint`. Run `SPEC_BASE=origin/main make spec-check` to include commit order. For stacked branches, use the actual PR target in place of `origin/main`. The PR lint step supplies both commit IDs. Branch pushes check content only.
 
 The [architecture tests](../tests/architecture/architecture_test.go) inspect production dependencies for the active Go build. Cobra belongs in the CLI, pgx and pglogrepl in the PostgreSQL source, franz-go in the Kafka sink, and Hamba Avro in encoding or the registry client. Configuration, routing, outbox and relay must stay independent of HTTP, Cobra, Avro, the registry and concrete source or sink adapters, including indirect dependencies. Integration tests may import drivers directly.
 
