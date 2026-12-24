@@ -28,15 +28,17 @@ Không thay đổi định dạng dây của sự kiện hợp lệ, không tri�
 
 ## 7. Tiêu chí nghiệm thu
 
-- [ ] Cấu hình số thập phân không thể chọn nhầm phiên bản sự kiện hoặc revision.
-- [ ] Ngân sách giao bao gồm thời gian gom lô và mọi codec được chấp nhận có ánh xạ cụ thể.
-- [ ] Hai encoder cùng xử lý hủy và UTC. Payload và header không thay thế âm thầm Unicode lỗi.
-- [ ] Đảo thứ tự cột, bỏ headers và cột thừa không làm sai giới hạn byte giao dịch.
-- [ ] Lint chấp nhận AdvanceCheckpoint và BuildReport, từ chối ProcessData và phần còn nguyên câu hỏi của mẫu dù đã gỡ nhãn.
+- [x] Cấu hình số thập phân không thể chọn nhầm phiên bản sự kiện hoặc revision.
+- [x] Ngân sách giao bao gồm thời gian gom lô và mọi codec được chấp nhận có ánh xạ cụ thể.
+- [x] Hai encoder cùng xử lý hủy và UTC. Payload và header không thay thế âm thầm Unicode lỗi.
+- [x] Đảo thứ tự cột, bỏ headers và cột thừa không làm sai giới hạn byte giao dịch.
+- [x] Lint chấp nhận AdvanceCheckpoint và BuildReport, từ chối ProcessData và phần còn nguyên câu hỏi của mẫu dù đã gỡ nhãn.
 
 ## 8. Chiến lược kiểm thử
 
 Viết kiểm thử hồi quy cho từng nhóm, kiểm tra cả cấu hình từ biến môi trường và hành vi ở ranh giới. Chạy make check, make race, make docs-check, kiểm thử PostgreSQL, capture, Kafka và E2E cho hai định dạng.
+
+Đã chạy các bộ kiểm thử trên. Kiểm tra bổ sung bằng Kafka thật với linger 31 giây, chờ ACK trước khi đóng producer và đọc lại đủ bản ghi bằng consumer độc lập. Tại mức linger một phút, kiểm thử cấu hình xác nhận hạn giao 90 giây.
 
 ## 9. Rủi ro và khả năng tương thích
 

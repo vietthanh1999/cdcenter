@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -116,6 +117,11 @@ func (o Outbox) ValidateMapping() error {
 	return nil
 }
 
+// ListCompressionModes includes the omitted setting, which disables compression.
+func ListCompressionModes() []string {
+	return []string{"", "none", "gzip", "snappy", "lz4", "zstd"}
+}
+
 // ValidateProducer checks the key and transport settings shared by offline validation and startup.
 func (s Sink) ValidateProducer() error {
 	if err := validateList("sink.brokers", s.Brokers); err != nil {
@@ -132,10 +138,9 @@ func (s Sink) ValidateProducer() error {
 	case p.Acks != "all":
 		return errors.New("sink.producer.acks: must be all")
 	}
-	switch p.Compression {
-	case "", "none", "gzip", "snappy", "lz4", "zstd":
-		return nil
-	default:
-		return errors.New("sink.producer.compression: expected none, gzip, snappy, lz4 or zstd")
+	modes := ListCompressionModes()
+	if !slices.Contains(modes, p.Compression) {
+		return fmt.Errorf("sink.producer.compression: expected one of %s", strings.Join(modes[1:], ", "))
 	}
+	return nil
 }

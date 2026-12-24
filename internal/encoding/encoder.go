@@ -17,20 +17,27 @@ func ResolveEncoder(settings config.Serialization) (Encoder, error) {
 	if err := settings.ValidateFormat(); err != nil {
 		return nil, err
 	}
+	var encode Encoder = encodeJSONValue
 	if settings.Format == "avro" {
-		return buildAvroEncoder(settings)
+		var err error
+		encode, err = buildAvroEncoder(settings)
+		if err != nil {
+			return nil, err
+		}
 	}
-	return encodeJSONValue, nil
+	return func(ctx context.Context, topic string, event outbox.Event) ([]byte, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		event.OccurredAt = event.OccurredAt.UTC()
+		if err := event.ValidateEvent(); err != nil {
+			return nil, err
+		}
+		return encode(ctx, topic, event)
+	}, nil
 }
 
-func encodeJSONValue(ctx context.Context, _ string, event outbox.Event) ([]byte, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	event.OccurredAt = event.OccurredAt.UTC()
-	if err := event.ValidateEvent(); err != nil {
-		return nil, err
-	}
+func encodeJSONValue(_ context.Context, _ string, event outbox.Event) ([]byte, error) {
 	// Event's JSON tags exclude headers. RawMessage embeds payload numbers verbatim.
 	return json.Marshal(event)
 }

@@ -53,6 +53,7 @@ The following 25 entries describe the implementation at [ab78dc3](https://github
 
 ## Spec-first work
 
+- [Khắc phục tám vấn đề trong cấu hình, luồng sự kiện và lint](specs/review-findings.md)
 - [#24 · Quản lý checkpoint LSN riêng cho từng connector](specs/0024-lsn-checkpoint-manager.md)
 - [Kiểm soát chất lượng mã và quy trình viết đặc tả](specs/project-guardrails.md)
 - [Chuẩn hóa đặc tả tiếng Việt và tích hợp ba skill của Matt Pocock](specs/spec-first-workflow.md)

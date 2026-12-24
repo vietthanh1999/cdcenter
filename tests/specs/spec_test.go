@@ -30,10 +30,43 @@ var specSections = []struct {
 	{"9. Rủi ro và khả năng tương thích", nil, ""},
 }
 
-func validateSpecFile(path, body string) error {
+func readTemplateFields(t *testing.T) []string {
+	t.Helper()
+	data, err := os.ReadFile("../../docs/spec-template.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prompts []string
+	var headings []string
+	for _, line := range strings.Split(string(data), "\n") {
+		if heading, ok := strings.CutPrefix(line, "## "); ok {
+			headings = append(headings, strings.TrimSpace(heading))
+		}
+		if _, prompt, ok := strings.Cut(line, "[Cần điền]"); ok {
+			prompts = append(prompts, strings.Join(strings.Fields(prompt), " "))
+		}
+	}
+	if len(headings) != len(specSections) || len(prompts) != len(specSections)+1 {
+		t.Fatal("keep the template title, prompts and section rules in sync")
+	}
+	for i, rule := range specSections {
+		if headings[i] != rule.heading {
+			t.Fatalf("template heading %q must match %q", headings[i], rule.heading)
+		}
+	}
+	return prompts
+}
+
+func validateSpecFile(path, body string, prompts []string) error {
 	body = strings.ReplaceAll(body, "\r\n", "\n")
 	if strings.Contains(body, "[Cần điền]") {
 		return fmt.Errorf("%s still contains template prompts", path)
+	}
+	normalized := strings.Join(strings.Fields(body), " ")
+	for _, prompt := range prompts {
+		if strings.Contains(normalized, prompt) {
+			return fmt.Errorf("%s still contains a template prompt: %s", path, prompt)
+		}
 	}
 	title, _, _ := strings.Cut(body, "\n")
 	if !specPath.MatchString(path) || !strings.HasPrefix(title, "# ") || strings.TrimSpace(title[2:]) == "" {
@@ -58,9 +91,9 @@ func validateSpecFile(path, body string) error {
 	return nil
 }
 
-func checkSpecFile(t *testing.T, path, body string) {
+func checkSpecFile(t *testing.T, path, body string, prompts []string) {
 	t.Helper()
-	if err := validateSpecFile(path, body); err != nil {
+	if err := validateSpecFile(path, body, prompts); err != nil {
 		t.Error(err)
 	}
 }
@@ -70,12 +103,13 @@ func TestSpecFiles(t *testing.T) {
 	if err != nil || len(paths) == 0 {
 		t.Fatal("expected task specs in docs/specs")
 	}
+	prompts := readTemplateFields(t)
 	for _, path := range paths {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		checkSpecFile(t, strings.TrimPrefix(path, "../../"), string(data))
+		checkSpecFile(t, strings.TrimPrefix(path, "../../"), string(data), prompts)
 	}
 }
 
@@ -112,6 +146,7 @@ func TestSpecCommit(t *testing.T) {
 	if !strings.HasPrefix(changes, "A\t") || !specPath.MatchString(path) {
 		t.Fatalf("first commit %s must add only docs/specs/<task>.md, got %s", first, changes)
 	}
-	checkSpecFile(t, path, readGitHistory(t, "show", first+":"+path))
-	checkSpecFile(t, path, readGitHistory(t, "show", head+":"+path))
+	prompts := readTemplateFields(t)
+	checkSpecFile(t, path, readGitHistory(t, "show", first+":"+path), prompts)
+	checkSpecFile(t, path, readGitHistory(t, "show", head+":"+path), prompts)
 }

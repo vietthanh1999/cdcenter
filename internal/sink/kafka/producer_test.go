@@ -139,7 +139,7 @@ func TestProducerCloseFailure(t *testing.T) {
 
 func TestProducerConfig(t *testing.T) {
 	cfg := buildConfig("127.0.0.1:1")
-	cfg.Producer.Linger = 13 * time.Millisecond
+	cfg.Producer.Linger = time.Minute
 	client, err := createProducer(cfg, 30*time.Second)
 	if err != nil {
 		t.Fatal(err)
@@ -151,7 +151,7 @@ func TestProducerConfig(t *testing.T) {
 		"ProducerBatchMaxBytes":  int32(cfg.Producer.BatchSize),
 		"ProducerLinger":         cfg.Producer.Linger,
 		"ProduceRequestTimeout":  10 * time.Second,
-		"RecordDeliveryTimeout":  30 * time.Second,
+		"RecordDeliveryTimeout":  90 * time.Second,
 	} {
 		if got := client.OptValue(option); got != want {
 			t.Errorf("%s = %v, want %v", option, got, want)
@@ -208,5 +208,18 @@ func TestSchemaLookupFailureStopsSubmissionBeforeEnqueue(t *testing.T) {
 	results, err := attempt.WaitForDelivery(t.Context())
 	if !errors.Is(err, lookupErr) || len(results) != 0 {
 		t.Fatalf("results %v, error %v", results, err)
+	}
+}
+
+func TestProducerCompressionModes(t *testing.T) {
+	modes := config.ListCompressionModes()
+	if len(modes) != len(compressionCodecs) {
+		t.Fatal("keep the adapter codecs in sync with offline validation")
+	}
+	for _, mode := range modes {
+		codec, ok := compressionCodecs[mode]
+		if !ok || (codec == kgo.NoCompression()) != (mode == "" || mode == "none") {
+			t.Errorf("unexpected Kafka codec for %q", mode)
+		}
 	}
 }

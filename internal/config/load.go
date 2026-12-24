@@ -72,21 +72,32 @@ func expandValues(node *yaml.Node) error {
 			return err
 		}
 	}
-	if node.Kind != yaml.ScalarNode || !strings.Contains(node.Value, "${") {
+	if node.Kind != yaml.ScalarNode {
 		return nil
 	}
-	var err error
-	node.Value = variable.ReplaceAllStringFunc(node.Value, func(ref string) string {
-		name := ref[2 : len(ref)-1]
-		value, ok := os.LookupEnv(name)
-		if !ok {
-			err = fmt.Errorf("line %d: environment variable %s is not set", node.Line, name)
+	if strings.Contains(node.Value, "${") {
+		var err error
+		node.Value = variable.ReplaceAllStringFunc(node.Value, func(ref string) string {
+			name := ref[2 : len(ref)-1]
+			value, ok := os.LookupEnv(name)
+			if !ok {
+				err = fmt.Errorf("line %d: environment variable %s is not set", node.Line, name)
+			}
+			return value
+		})
+		if node.Style == 0 {
+			// Resolve plain scalars again for numeric and boolean settings.
+			node.Tag = ""
 		}
-		return value
-	})
-	if node.Style == 0 {
-		// Resolve plain scalars again for numeric and boolean settings.
-		node.Tag = ""
+		if err != nil {
+			return err
+		}
 	}
-	return err
+	// No configuration setting takes a floating-point number. Preserve its
+	// spelling for string fields and prevent yaml.v3 from truncating it into ints.
+	if node.ShortTag() == "!!float" {
+		node.Tag = "!!str"
+		node.Style = yaml.DoubleQuotedStyle
+	}
+	return nil
 }

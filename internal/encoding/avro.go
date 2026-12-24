@@ -29,10 +29,6 @@ func buildAvroEncoder(settings config.Serialization) (Encoder, error) {
 		writers[route] = schemaregistry.Revision{Subject: m.Subject, Version: m.Revision}
 	}
 	return func(ctx context.Context, topic string, event outbox.Event) ([]byte, error) {
-		event.OccurredAt = event.OccurredAt.UTC()
-		if err := event.ValidateEvent(); err != nil {
-			return nil, err
-		}
 		route := config.EventRoute{Topic: topic, EventType: event.EventType, EventVersion: event.EventVersion}
 		revision, ok := writers[route]
 		if !ok {

@@ -38,7 +38,7 @@ func (e Event) ValidateEvent() error {
 	if e.OccurredAt.IsZero() || e.OccurredAt.Year() < 1 || e.OccurredAt.Year() > 9999 {
 		return errors.New("outbox.timestamp: expected a valid application timestamp")
 	}
-	if !utf8.Valid(e.Payload) || !json.Valid(e.Payload) || bytes.Equal(bytes.TrimSpace(e.Payload), []byte("null")) {
+	if !isValidJSONValue(e.Payload) || bytes.Equal(bytes.TrimSpace(e.Payload), []byte("null")) {
 		return errors.New("outbox.payload: expected a non-null JSON value")
 	}
 	return nil
@@ -51,7 +51,7 @@ func ParseHeaders(raw []byte) (map[string]string, error) {
 		return nil, nil
 	}
 	invalid := errors.New("outbox.headers: expected a JSON object with distinct nonblank keys and string values")
-	if !utf8.Valid(raw) || !json.Valid(raw) {
+	if !isValidJSONValue(raw) {
 		return nil, invalid
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))

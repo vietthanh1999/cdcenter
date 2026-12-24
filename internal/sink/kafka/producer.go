@@ -51,21 +51,20 @@ func OpenProducer(ctx context.Context, cfg config.Sink, serialization config.Ser
 	return &Producer{client: client, topics: topics, encodeValue: encodeValue}, nil
 }
 
-func createProducer(cfg config.Sink, timeout time.Duration) (*kgo.Client, error) {
+var compressionCodecs = map[string]kgo.CompressionCodec{
+	"": kgo.NoCompression(), "none": kgo.NoCompression(),
+	"gzip": kgo.GzipCompression(), "snappy": kgo.SnappyCompression(),
+	"lz4": kgo.Lz4Compression(), "zstd": kgo.ZstdCompression(),
+}
+
+func createProducer(cfg config.Sink, deliveryBudget time.Duration) (*kgo.Client, error) {
 	if err := cfg.ValidateProducer(); err != nil {
 		return nil, err
 	}
 	p := cfg.Producer
-	codec := kgo.NoCompression()
-	switch p.Compression {
-	case "gzip":
-		codec = kgo.GzipCompression()
-	case "snappy":
-		codec = kgo.SnappyCompression()
-	case "lz4":
-		codec = kgo.Lz4Compression()
-	case "zstd":
-		codec = kgo.ZstdCompression()
+	codec, ok := compressionCodecs[p.Compression]
+	if !ok {
+		return nil, errors.New("kafka: unsupported producer compression")
 	}
 	// Keep franz-go's default idempotent writes and require all in-sync replicas.
 	client, err := kgo.NewClient(
@@ -75,7 +74,8 @@ func createProducer(cfg config.Sink, timeout time.Duration) (*kgo.Client, error)
 		kgo.ProducerLinger(p.Linger),
 		kgo.ProducerBatchCompression(codec),
 		kgo.ProduceRequestTimeout(10*time.Second),
-		kgo.RecordDeliveryTimeout(timeout),
+		// franz-go starts the timeout when a record enters the batch.
+		kgo.RecordDeliveryTimeout(p.Linger+deliveryBudget),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("kafka: create producer: %w", err)

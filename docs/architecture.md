@@ -131,7 +131,7 @@ Rows preserve PostgreSQL text-format bytes. An empty string remains distinct fro
 | Matching `COMMIT` | Pass the entire nonempty batch to the synchronous handler once, with the transaction ID, commit time and transaction end LSN. Skip transactions with no matching rows. |
 | Disconnect, cancellation or decoding failure before commit | Discard the pending batch. On reconnect, start from the slot’s confirmed position. |
 
-The caller supplies two positive limits in `TransactionLimits`. `MaxRows` bounds the number of retained rows, including rows with empty values. `MaxBytes` counts bytes across all eight mapped fields, including headers. Nulls contribute zero bytes. This byte count excludes Go allocation overhead, incoming replication frames and any batches retained by the handler.
+The caller supplies two positive limits in `TransactionLimits`. `MaxRows` bounds the number of retained rows, including rows with empty values. `MaxBytes` counts bytes across all eight mapped fields, including headers. Projection and byte accounting use the same field definitions. Nulls and unmapped columns contribute zero bytes. This byte count excludes Go allocation overhead, incoming replication frames and any batches retained by the handler.
 
 If the next row would exceed either limit, the reader returns `ErrTransactionLimit` and discards the entire pending batch. It never splits a transaction or spills it to disk. Resolve the capacity issue before reopening the stream. With sufficient limits and retained WAL, the whole transaction can be read again.
 
@@ -199,7 +199,7 @@ For each event, `PublishEvent` resolves the topic from `AggregateType` and the [
 
 The [key resolver](../internal/routing/key.go) copies the original UTF-8 bytes of each nonblank aggregate ID. The connector’s value encoder receives the resolved topic and a copy of the event without headers. It cannot override the topic or key. An encoding error rejects the event immediately. Once handed to franz-go, a record completes through the callback, including when the client queue is full. Keep callbacks short and avoid calling flush or close from a callback.
 
-The producer uses `acks=all` and franz-go’s default idempotent writes. The broker request timeout is 10 seconds. The 30-second delivery timeout is approximate because retries can back off and an in-flight request with an unknown outcome may need to finish to preserve sequence numbers. Use a context deadline to limit the wait for a flush. Close releases the client even when flushing fails and returns the flush error.
+The producer uses `acks=all` and franz-go’s default idempotent writes. The broker request timeout is 10 seconds. The record delivery timeout is the configured linger plus 30 seconds, measured from enqueue. A one-minute linger sets a 90-second timeout so a sparse batch still has time to reach the broker. The limit is approximate because retries can back off and an in-flight request with an unknown outcome may need to finish to preserve sequence numbers. Use a context deadline to limit the wait for a flush. Close releases the client even when flushing fails and returns the flush error.
 
 Producer idempotence covers retries within a session. A replay after restart can still duplicate an event. Checkpoint feedback remains planned.
 
@@ -235,6 +235,8 @@ The default JSON encoder produces this Kafka value, shown with indentation for r
 ### Value encoding
 
 [OpenProducer](../internal/sink/kafka/producer.go) selects one [encoder](../internal/encoding/encoder.go) per connector before connecting to Kafka. The CLI checks the same format selection offline. Omitting `serialization.format` and setting it to `json` produce identical values without a registry.
+
+Both encoders check cancellation first, normalize the timestamp to UTC and validate the event before route-specific writer lookup or serialization. Invalid Unicode escapes fail the [event checks](configuration.md#outbox-event-values) before a decoder can replace them.
 
 **JSON** embeds the payload as a JSON value, preserving nested objects and large integers. The encoder validates the event and writes `occurred_at` in UTC with fractional seconds when present. The envelope excludes Kafka headers, row images, connection settings and WAL coordinates. Application teams control payload content and should keep secrets out of events.
 
