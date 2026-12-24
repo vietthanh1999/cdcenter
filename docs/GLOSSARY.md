@@ -28,6 +28,8 @@
 
 **Candidate LSN** — The transaction end position eligible for feedback. Reading more WAL alone leaves this position unchanged.
 
+**Progress report** — The session-bound snapshot of a candidate LSN selected for a feedback write. It retains that position even if the candidate advances during the write.
+
 **Reported LSN** — The position recorded after a successful feedback write, initially seeded from the slot. On reconnect the slot's confirmed position determines where to resume.
 
 **Replay** — Redelivery of a previously recorded event with its original identity.

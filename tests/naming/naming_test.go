@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -17,22 +18,23 @@ import (
 // Keep the vocabulary explicit so two adjectives or two verbs cannot pass
 // just because the identifier contains a capital letter.
 var verbs = strings.Fields(`
- add apply begin build capture check clear close collect commit complete connect consume convert count create
+ add advance apply begin build capture check clear close collect commit complete connect consume convert count create
  decode delete discard encode ensure execute expand expect fetch find flush format fuzz get handle
  has insert is list load map matches merge open parse process project publish read receive refresh register
  release remove reset resolve retry return run save send set split start stop store submit test update
  validate wait write
 `)
 
+// Glossary terms are loaded separately so domain nouns have one source.
 var nouns = strings.Fields(`
- aggregate aggregates application architecture batch batches block cache buffer bytes capture ci cli
- column columns command commit config configuration connection connections connector connectors
- data database decoder delivery domain dsn encoder endpoint error errors event events example examples failure field fields
- file files fixture format frame frames handler header headers help history id ids insert inserts keepalive key keys
- limits links list logger logs lsn mapping mappings message messages metadata name names order
- outbox payload position producer progress publication publications record records registry relation reply result results row rows
- schema session sessions sink slot slots sql state status stream table test tests timestamp topic
- transaction transactions tuple validation value values version wal word words writer
+ aggregates application architecture batches block cache buffer bytes capture ci cli
+ column columns command commit compression config configuration connection connections connectors
+ database decoder domain dsn encoder endpoint error errors events example examples failure field fields
+ file files fixture format frame frames handler header headers help history id ids insert inserts key keys
+ limits links list logger logs mapping mappings message messages metadata name names order
+ outbox payload position producer progress publications record records reply results row rows
+ session sessions slots sql state status stream table test tests timestamp topic
+ transaction transactions tuple validation value values wal word words writer
 `)
 
 var (
@@ -46,7 +48,30 @@ func splitWords(name string) []string {
 	return strings.Fields(strings.ToLower(spaced))
 }
 
-func checkName(name string) string {
+// The final word of a glossary heading names the domain object, e.g.
+// "Progress report" contributes "report" without treating modifiers as nouns.
+func readDomainNames(t *testing.T) []string {
+	t.Helper()
+	data, err := os.ReadFile("../../docs/GLOSSARY.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, line := range strings.Split(string(data), "\n") {
+		heading, ok := strings.CutPrefix(line, "**")
+		if !ok {
+			continue
+		}
+		term, _, ok := strings.Cut(heading, "**")
+		words := strings.Fields(strings.ToLower(term))
+		if ok && len(words) > 0 {
+			names = append(names, words[len(words)-1])
+		}
+	}
+	return names
+}
+
+func checkName(name string, domainNames []string) string {
 	words := splitWords(name)
 	switch {
 	case len(words) < 2:
@@ -55,7 +80,7 @@ func checkName(name string) string {
 		return "start with a recognized verb"
 	}
 	for _, word := range words[1:] {
-		if slices.Contains(nouns, word) {
+		if slices.Contains(nouns, word) || slices.Contains(domainNames, word) {
 			return ""
 		}
 	}
@@ -96,6 +121,7 @@ func collectNames(file *ast.File) []*ast.Ident {
 }
 
 func TestFunctionNames(t *testing.T) {
+	domainNames := readDomainNames(t)
 	files := token.NewFileSet()
 	for _, root := range []string{"cmd", "internal", "tests"} {
 		err := filepath.WalkDir(filepath.Join("../..", root), func(path string, entry fs.DirEntry, err error) error {
@@ -110,7 +136,7 @@ func TestFunctionNames(t *testing.T) {
 				return err
 			}
 			for _, id := range collectNames(file) {
-				if problem := checkName(id.Name); problem != "" {
+				if problem := checkName(id.Name, domainNames); problem != "" {
 					t.Errorf("%s: %s: %s (see CONTRIBUTING.md)", files.Position(id.Pos()), id.Name, problem)
 				}
 			}
@@ -123,13 +149,14 @@ func TestFunctionNames(t *testing.T) {
 }
 
 func TestNameRules(t *testing.T) {
-	for _, name := range []string{"captureHistory", "registerSchema", "ValidateFormat", "MatchesTopic", "OpenRegistry", "ValidateEndpoint", "ResolveWriter", "TestRegistryCache", "SubmitTransaction", "WaitForDelivery", "ResolveEncoder", "OpenProducer", "completeEvent", "collectResult", "FlushEvents", "CloseSink", "ReadSlotPosition", "parseWALFrame", "getDSN", "runCLI", "TestCapture", "validateEvent"} {
-		if problem := checkName(name); problem != "" {
+	domainNames := readDomainNames(t)
+	for _, name := range []string{"ListCompressionModes", "AdvanceCheckpoint", "ValidateCheckpoint", "BuildReport", "captureHistory", "registerSchema", "ValidateFormat", "MatchesTopic", "OpenRegistry", "ValidateEndpoint", "ResolveWriter", "TestRegistryCache", "SubmitTransaction", "WaitForDelivery", "ResolveEncoder", "OpenProducer", "completeEvent", "collectResult", "FlushEvents", "CloseSink", "ReadSlotPosition", "parseWALFrame", "getDSN", "runCLI", "TestCapture", "validateEvent"} {
+		if problem := checkName(name, domainNames); problem != "" {
 			t.Errorf("%s: %s", name, problem)
 		}
 	}
-	for _, name := range []string{"Read", "event", "SQL", "SlotPosition", "validPayload", "ReadFast", "ReadWrite", "GetIDLE"} {
-		if checkName(name) == "" {
+	for _, name := range []string{"ProcessData", "Read", "event", "SQL", "SlotPosition", "validPayload", "ReadFast", "ReadWrite", "GetIDLE"} {
+		if checkName(name, domainNames) == "" {
 			t.Errorf("accepted %s", name)
 		}
 	}

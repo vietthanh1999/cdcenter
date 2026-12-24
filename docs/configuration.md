@@ -29,9 +29,9 @@ The [JSON encoder](architecture.md#value-encoding) needs no registry or network 
 | `serialization.mappings` | Nonempty list for Avro. Omit for JSON. Fields below apply to each entry. |
 | `serialization.mappings.topic` | Exact destination matching the topic template. |
 | `serialization.mappings.event_type` | Nonblank application event type. |
-| `serialization.mappings.event_version` | Positive application version. Each topic, event type and version must be unique together. |
+| `serialization.mappings.event_version` | Positive integer application version. Each topic, event type and version must be unique together. |
 | `serialization.mappings.subject` | Registry subject for the writer. |
-| `serialization.mappings.revision` | Positive pinned subject version. Never use `latest`. |
+| `serialization.mappings.revision` | Positive integer pinned subject version. Never use `latest`. |
 | `sink.type` | Use `kafka`. |
 | `sink.brokers` | Nonempty list of nonblank broker addresses. |
 | `sink.topic_template` | Exactly one `{{aggregate_type}}` token. Prefix and suffix may use ASCII letters, digits, dots, underscores and hyphens. |
@@ -45,6 +45,8 @@ The [JSON encoder](architecture.md#value-encoding) needs no registry or network 
 | `metrics.port` | Port 1–65535 when enabled. |
 
 Schema, table and column names use simple identifiers beginning with an ASCII letter or underscore followed by letters, digits or underscores. The CLI resolves `${NAME}` in YAML values before validation. Leave numeric and boolean references unquoted. Unset variables stop loading.
+
+Use integer YAML values for worker counts, buffer and batch sizes, metrics ports, event versions and registry revisions. Floating-point forms such as `1.0`, `1.8` or `2e3` fail loading, including values supplied through environment variables. Use `1` for version one. Check existing files and environment variables before upgrading.
 
 **Migration from the earlier draft.** Replace `source.tables` with a single `source.table`, add the `outbox` mappings, and replace table-based topic and primary-key routing. There is no direct CDC mode. Validation is local. The adapter checks publication scope and slot state on its SQL session. The CLI does not check database permissions or actual column compatibility.
 
@@ -73,6 +75,8 @@ The [event reader](architecture.md#domain-events) validates values after commit.
 | Timestamp | A finite application timestamp, converted to UTC in years 1–9999. The Go zero time is rejected. |
 | Payload | A valid UTF-8 JSON value other than JSON null. SQL NULL and missing payloads are rejected. |
 | Headers | Omitted, SQL NULL or a JSON object with distinct nonblank keys and string values. A JSON null value cannot stand in for a string. |
+
+The reader checks Unicode escapes in JSON keys, values and headers. A high surrogate must be immediately paired with a low surrogate. For example, `\uD83D\uDE00` is valid. A lone `\uD800` fails the batch before delivery. The literal replacement character `\uFFFD` remains valid. Correct malformed JSON at its source before retrying.
 
 The reader validates the envelope and JSON syntax. Applications own the meaning and schema of each payload. For example, the reader does not infer required business fields from the name `OrderPaid`.
 

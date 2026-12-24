@@ -57,13 +57,35 @@ func (c *Connections) ReadMappedOutbox(ctx context.Context, source config.Source
 	})
 }
 
-// Only one table is eligible for projection per connector.
+// Every field that can be projected also participates in the byte budget.
+type outboxField struct {
+	key    string
+	types  []uint32
+	column func(config.Outbox) string
+	value  func(*OutboxRow) *[]byte
+}
+
+var (
+	textTypes       = []uint32{pgtype.TextOID, pgtype.VarcharOID}
+	integerTypes    = []uint32{pgtype.Int2OID, pgtype.Int4OID, pgtype.Int8OID}
+	identifierTypes = []uint32{pgtype.UUIDOID, pgtype.TextOID, pgtype.VarcharOID, pgtype.Int2OID, pgtype.Int4OID, pgtype.Int8OID}
+	jsonTypes       = []uint32{pgtype.JSONOID, pgtype.JSONBOID}
+	outboxFields    = [...]outboxField{
+		{"id", identifierTypes, func(c config.Outbox) string { return c.ID }, func(r *OutboxRow) *[]byte { return &r.ID }},
+		{"aggregate_type", textTypes, func(c config.Outbox) string { return c.AggregateType }, func(r *OutboxRow) *[]byte { return &r.AggregateType }},
+		{"aggregate_id", identifierTypes, func(c config.Outbox) string { return c.AggregateID }, func(r *OutboxRow) *[]byte { return &r.AggregateID }},
+		{"event_type", textTypes, func(c config.Outbox) string { return c.EventType }, func(r *OutboxRow) *[]byte { return &r.EventType }},
+		{"event_version", integerTypes, func(c config.Outbox) string { return c.EventVersion }, func(r *OutboxRow) *[]byte { return &r.EventVersion }},
+		{"payload", jsonTypes, func(c config.Outbox) string { return c.Payload }, func(r *OutboxRow) *[]byte { return &r.Payload }},
+		{"timestamp", []uint32{pgtype.TimestamptzOID}, func(c config.Outbox) string { return c.Timestamp }, func(r *OutboxRow) *[]byte { return &r.Timestamp }},
+		{"headers", jsonTypes, func(c config.Outbox) string { return c.Headers }, func(r *OutboxRow) *[]byte { return &r.Headers }},
+	}
+)
+
 type columnMapping struct {
-	relationID                     uint32
-	width                          int
-	id, aggregateType, aggregateID int
-	eventType, eventVersion        int
-	payload, timestamp, headers    int
+	relationID uint32
+	width      int
+	positions  [len(outboxFields)]int
 }
 
 func (m *columnMapping) refreshMapping(table string, fields config.Outbox, rel *pglogrepl.RelationMessage) error {
@@ -83,36 +105,21 @@ func (m *columnMapping) refreshMapping(table string, fields config.Outbox, rel *
 		positions[col.Name] = i
 	}
 
-	next := columnMapping{relationID: rel.RelationID, width: len(rel.Columns), headers: -1}
-	text := []uint32{pgtype.TextOID, pgtype.VarcharOID}
-	integer := []uint32{pgtype.Int2OID, pgtype.Int4OID, pgtype.Int8OID}
-	identifier := []uint32{pgtype.UUIDOID, pgtype.TextOID, pgtype.VarcharOID, pgtype.Int2OID, pgtype.Int4OID, pgtype.Int8OID}
-	json := []uint32{pgtype.JSONOID, pgtype.JSONBOID}
-	for _, field := range []struct {
-		key, name string
-		types     []uint32
-		index     *int
-	}{
-		{"id", fields.ID, identifier, &next.id},
-		{"aggregate_type", fields.AggregateType, text, &next.aggregateType},
-		{"aggregate_id", fields.AggregateID, identifier, &next.aggregateID},
-		{"event_type", fields.EventType, text, &next.eventType},
-		{"event_version", fields.EventVersion, integer, &next.eventVersion},
-		{"payload", fields.Payload, json, &next.payload},
-		{"timestamp", fields.Timestamp, []uint32{pgtype.TimestamptzOID}, &next.timestamp},
-		{"headers", fields.Headers, json, &next.headers},
-	} {
-		if field.key == "headers" && field.name == "" {
+	next := columnMapping{relationID: rel.RelationID, width: len(rel.Columns)}
+	for i, field := range outboxFields {
+		name := field.column(fields)
+		if field.key == "headers" && name == "" {
+			next.positions[i] = -1
 			continue
 		}
-		pos, ok := positions[field.name]
+		pos, ok := positions[name]
 		if !ok {
 			return fmt.Errorf("postgres: outbox.%s column missing from relation", field.key)
 		}
 		if !slices.Contains(field.types, rel.Columns[pos].DataType) {
 			return fmt.Errorf("postgres: outbox.%s has incompatible type OID %d", field.key, rel.Columns[pos].DataType)
 		}
-		*field.index = pos
+		next.positions[i] = pos
 	}
 	*m = next
 	return nil
@@ -123,18 +130,11 @@ func (m columnMapping) projectRow(insert *pglogrepl.InsertMessage) (*OutboxRow, 
 		return nil, errors.New("postgres: missing or inconsistent outbox mapping")
 	}
 	row := new(OutboxRow)
-	for _, field := range []struct {
-		index int
-		value *[]byte
-	}{
-		{m.id, &row.ID}, {m.aggregateType, &row.AggregateType}, {m.aggregateID, &row.AggregateID},
-		{m.eventType, &row.EventType}, {m.eventVersion, &row.EventVersion}, {m.payload, &row.Payload},
-		{m.timestamp, &row.Timestamp}, {m.headers, &row.Headers},
-	} {
-		if field.index < 0 {
+	for i, pos := range m.positions {
+		if pos < 0 {
 			continue
 		}
-		col := insert.Tuple.Columns[field.index]
+		col := insert.Tuple.Columns[pos]
 		if col == nil {
 			return nil, errors.New("postgres: invalid mapped column")
 		}
@@ -142,7 +142,7 @@ func (m columnMapping) projectRow(insert *pglogrepl.InsertMessage) (*OutboxRow, 
 		case pglogrepl.TupleDataTypeNull:
 			continue
 		case pglogrepl.TupleDataTypeText:
-			*field.value = col.Data
+			*outboxFields[i].value(row) = col.Data
 		default:
 			return nil, errors.New("postgres: expected text format for mapped column")
 		}

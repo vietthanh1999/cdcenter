@@ -29,4 +29,4 @@ Use the [contribution guide](../../../CONTRIBUTING.md#go-function-names) and [pr
 
 Check callers and interface implementations with CodeGraph. Update affected tests, integration-tagged code, documentation and examples together. Preserve public compatibility unless the change explicitly calls for a breaking rename.
 
-Run `make lint` and `make check` plus affected integration checks. The [naming test](../../../tests/naming/naming_test.go) checks word structure and vocabulary. A passing name still needs semantic review. Add a missing domain verb or noun with a focused example when justified. Never append a filler word to satisfy lint.
+Run `make lint` and `make check` plus affected integration checks. The [naming test](../../../tests/naming/naming_test.go) checks word structure and vocabulary. A passing name still needs semantic review. Use the final noun of a glossary term when it fits. Prefer `AdvanceCheckpoint` to `ProcessData`. Add missing verbs or technical nouns with a focused example when justified. Never append a filler word to satisfy lint.

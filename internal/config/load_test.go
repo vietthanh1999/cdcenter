@@ -147,3 +147,31 @@ func TestRejectUnknownConfigFields(t *testing.T) {
 		}
 	}
 }
+
+func TestRejectFractionalConfigValues(t *testing.T) {
+	t.Setenv("REVISION", "2.9")
+	for _, input := range []string{
+		"connectors: [{serialization: {mappings: [{event_version: 1.8}]}}]",
+		"connectors: [{serialization: {mappings: [{revision: 2.9}]}}]",
+		"connectors:\n  - serialization:\n      mappings:\n        - revision: ${REVISION}",
+		"connectors: [{pipeline: {workers: 2.5, buffer_size: 1}}]",
+		"connectors: [{pipeline: {buffer_size: 2.3}}]",
+		"connectors: [{sink: {producer: {batch_size: 512.1}}}]",
+		"metrics: {port: 9090.2}",
+		"metrics: {port: 9090.0}",
+		"metrics: {port: !!float 9090.2}",
+		"metrics: {port: 2e3}",
+		"metrics: {port: .inf}",
+		"connectors: [{serialization: {mappings: [{revision: &v 2.9, event_version: *v}]}}]",
+		"metrics: {port: 9.0901e3}",
+		"metrics: {port: 9000.0000000000001}",
+	} {
+		if _, err := config.LoadConfig(writeConfig(t, input)); err == nil {
+			t.Errorf("accepted fractional setting: %s", input)
+		}
+	}
+	cfg, err := config.LoadConfig(writeConfig(t, "connectors: [{name: 2.9, serialization: {mappings: [{event_version: 9007199254740993, revision: 2}]}}]"))
+	if err != nil || cfg.Connectors[0].Name != "2.9" || cfg.Connectors[0].Serialization.Mappings[0].EventVersion != 9007199254740993 {
+		t.Fatalf("expected exact text and integer values, got %v", err)
+	}
+}

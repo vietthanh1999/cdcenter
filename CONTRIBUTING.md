@@ -25,7 +25,7 @@ Use at least two words in each Go function or method name. Start with a verb and
 
 Read the name at a call site. Check what a successful return guarantees, whether the operation can change state, and which failure the caller must handle. For example, `WaitForDelivery` waits for accepted rows while `SubmitTransaction` only submits them. Follow the [naming guide](.agents/skills/go-function-naming/SKILL.md) for more examples.
 
-Run `make lint` before review. The [naming check](tests/naming/naming_test.go) reads Go declarations in `cmd`, `internal` and `tests`, including files selected by integration build tags. It recognizes CamelCase words and initialisms. For a new verb or domain noun, extend the corresponding vocabulary and add a test case in the same change. Reviewers should still check that the name describes the behavior.
+Run `make lint` before review. The [naming check](tests/naming/naming_test.go) reads Go declarations in `cmd`, `internal` and `tests`, including files selected by integration build tags. It recognizes CamelCase words and initialisms. The final word of each [glossary](docs/GLOSSARY.md) term also counts as a domain noun. For example, `AdvanceCheckpoint` and `BuildReport` name specific objects. The word `Data` alone is too vague. Add a new domain concept to the glossary when it needs a definition. Extend the remaining vocabulary with a focused test for new verbs and technical nouns. Reviewers should still check that the name describes the behavior.
 
 ## Choose a task
 

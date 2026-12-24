@@ -94,8 +94,8 @@ func (b *transactionBuffer) resetBuffer() {
 
 func (r *OutboxRow) countValueBytes() int64 {
 	var total int64
-	for _, value := range [][]byte{r.ID, r.AggregateType, r.AggregateID, r.EventType, r.EventVersion, r.Payload, r.Timestamp, r.Headers} {
-		total += int64(len(value))
+	for i := range outboxFields {
+		total += int64(len(*outboxFields[i].value(r)))
 	}
 	return total
 }

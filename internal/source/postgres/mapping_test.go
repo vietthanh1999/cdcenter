@@ -117,3 +117,31 @@ func TestMappingIsolationAndNulls(t *testing.T) {
 		t.Fatal("accepted unknown relation")
 	}
 }
+
+func TestMappedRowByteLimit(t *testing.T) {
+	rel, insert := createMappingFixture()
+	fields := buildCustomFields()
+	for range 2 {
+		var mapping columnMapping
+		if err := mapping.refreshMapping("public.outbox", fields, rel); err != nil {
+			t.Fatal(err)
+		}
+		row, err := mapping.projectRow(insert)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var expected int64
+		for i, col := range rel.Columns {
+			if col.Name == "debug" || (col.Name == "meta" && fields.Headers == "") {
+				continue
+			}
+			expected += int64(len(insert.Tuple.Columns[i].Data))
+		}
+		if got := row.countValueBytes(); got != expected {
+			t.Fatalf("counted %d bytes, want %d", got, expected)
+		}
+		fields.Headers = "meta"
+		slices.Reverse(rel.Columns)
+		slices.Reverse(insert.Tuple.Columns)
+	}
+}
