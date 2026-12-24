@@ -11,6 +11,8 @@ import (
 
 	"github.com/jackc/pglogrepl"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/vietthanh1999/cdconnector/internal/checkpoint"
 )
 
 func TestStreamCommittedOutbox(t *testing.T) {
@@ -43,7 +45,7 @@ func TestStreamCommittedOutbox(t *testing.T) {
 		}
 	}()
 	received := errors.New("received test insert")
-	err = c.ReadStream(ctx, slot, pub, func(_ context.Context, frame pglogrepl.XLogData) error {
+	err = c.ReadStream(ctx, slot, pub, checkpoint.StartSession(uint64(start)), func(_ context.Context, frame pglogrepl.XLogData) error {
 		if frame.WALData[0] == 'I' && bytes.Contains(frame.WALData, []byte(slot)) {
 			return received
 		}
@@ -84,7 +86,7 @@ func TestStreamIdleKeepaliveAndCancellation(t *testing.T) {
 		defer stop()
 		observed <- waitForReply(streamCtx, observer, slot, start)
 	}()
-	err = reader.ReadStream(streamCtx, slot, "order_outbox_pub", func(context.Context, pglogrepl.XLogData) error {
+	err = reader.ReadStream(streamCtx, slot, "order_outbox_pub", checkpoint.StartSession(uint64(start)), func(context.Context, pglogrepl.XLogData) error {
 		return errors.New("unexpected payload on idle stream")
 	})
 	stop()

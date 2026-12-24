@@ -28,7 +28,7 @@ The [v1.0.0 release checklist](https://github.com/vietthanh1999/cdconnector/issu
 
 ## Checkpoint delivery
 
-The [checkpoint manager](docs/architecture.md#checkpoints-and-recovery) tracks per-session positions in memory. The [ACK coordinator](docs/architecture.md#acknowledgment-coordination) advances the candidate through the fully acknowledged transaction prefix. The next step is [sending safe feedback to PostgreSQL](https://github.com/vietthanh1999/cdconnector/issues/26).
+The [checkpoint manager](docs/architecture.md#checkpoints-and-recovery) tracks per-session positions in memory. The [ACK coordinator](docs/architecture.md#acknowledgment-coordination) advances the candidate through the fully acknowledged transaction prefix. The stream reader [reports that position to PostgreSQL](docs/architecture.md#status-feedback). The next steps are [retrying failed deliveries](https://github.com/vietthanh1999/cdconnector/issues/27) and [reconnecting automatically](https://github.com/vietthanh1999/cdconnector/issues/28).
 
 ## MVP acceptance test
 

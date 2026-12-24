@@ -11,18 +11,33 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgproto3"
+
+	"github.com/vietthanh1999/cdconnector/internal/checkpoint"
 )
+
+// statusInterval keeps idle slots moving soon after delivery completes.
+const statusInterval = time.Second
+
+// ErrStaleSession means the checkpoint session was not started at the slot's
+// current position. Create a new session from ReadSlotPosition.
+var ErrStaleSession = errors.New("postgres: checkpoint session does not match the slot, start a new session")
 
 // ReadStream delivers raw pgoutput frames in order from an existing slot.
 // Verify the publication before starting. The handler owns its payload and
 // must honor ctx. Once started, the replication session is closed on exit.
-func (c *Connections) ReadStream(ctx context.Context, slot, publication string, handle func(context.Context, pglogrepl.XLogData) error) error {
-	if handle == nil || !isValidName(publication) {
-		return errors.New("postgres: stream requires a publication name and handler")
+// While reading, it reports the session's candidate LSN to PostgreSQL every
+// second and whenever the server asks. It is the only writer of the reported LSN.
+func (c *Connections) ReadStream(ctx context.Context, slot, publication string, progress *checkpoint.Manager, handle func(context.Context, pglogrepl.XLogData) error) error {
+	if handle == nil || progress == nil || !isValidName(publication) {
+		return errors.New("postgres: stream requires a publication name, checkpoint session and handler")
 	}
 	confirmed, err := c.ReadSlotPosition(ctx, slot)
 	if err != nil {
 		return err
+	}
+	start := uint64(confirmed)
+	if progress.ReadProgress() != (checkpoint.Progress{ReadLSN: start, CandidateLSN: start, ReportedLSN: start}) {
+		return ErrStaleSession
 	}
 	conn := c.replication
 	// publication_names is a list of SQL identifiers inside a string literal.
@@ -50,12 +65,31 @@ func (c *Connections) ReadStream(ctx context.Context, slot, publication string, 
 		return formatStreamError(ctx, "start", err)
 	}
 
+	return receiveFrames(ctx, conn, progress, statusInterval, handle)
+}
+
+// receiveFrames owns all reads and writes after streaming starts. It reports
+// progress between messages, so a slow handler also delays feedback.
+func receiveFrames(ctx context.Context, conn *pgconn.PgConn, progress *checkpoint.Manager, interval time.Duration, handle func(context.Context, pglogrepl.XLogData) error) error {
+	due := time.Now().Add(interval)
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		msg, err := conn.ReceiveMessage(ctx)
+		if !time.Now().Before(due) {
+			if err := sendStatusFeedback(ctx, conn, progress); err != nil {
+				return err
+			}
+			due = time.Now().Add(interval)
+		}
+		// A timeout keeps the session open and retains any partial message.
+		receiveCtx, cancel := context.WithDeadline(ctx, due)
+		msg, err := conn.ReceiveMessage(receiveCtx)
+		cancel()
 		if err != nil {
+			if ctx.Err() == nil && pgconn.Timeout(err) {
+				continue
+			}
 			return formatStreamError(ctx, "receive", err)
 		}
 		switch m := msg.(type) {
@@ -65,13 +99,10 @@ func (c *Connections) ReadStream(ctx context.Context, slot, publication string, 
 				return err
 			}
 			if reply {
-				// Received WAL and the server's WAL end are not acknowledgments.
-				err = pglogrepl.SendStandbyStatusUpdate(ctx, conn, pglogrepl.StandbyStatusUpdate{
-					WALWritePosition: confirmed, WALFlushPosition: confirmed, WALApplyPosition: confirmed,
-				})
-				if err != nil {
-					return formatStreamError(ctx, "reply", err)
+				if err := sendStatusFeedback(ctx, conn, progress); err != nil {
+					return err
 				}
+				due = time.Now().Add(interval)
 			}
 			if frame != nil {
 				if err := handle(ctx, *frame); err != nil {
@@ -88,6 +119,20 @@ func (c *Connections) ReadStream(ctx context.Context, slot, publication string, 
 			return fmt.Errorf("postgres: unexpected replication message %T", msg)
 		}
 	}
+}
+
+// sendStatusFeedback reports the candidate LSN. Received WAL and the server's
+// WAL end are not acknowledgments, so neither may reach PostgreSQL as progress.
+func sendStatusFeedback(ctx context.Context, conn *pgconn.PgConn, progress *checkpoint.Manager) error {
+	report := progress.BuildProgressReport()
+	safe := pglogrepl.LSN(report.GetLSN())
+	err := pglogrepl.SendStandbyStatusUpdate(ctx, conn, pglogrepl.StandbyStatusUpdate{
+		WALWritePosition: safe, WALFlushPosition: safe, WALApplyPosition: safe,
+	})
+	if err != nil {
+		return formatStreamError(ctx, "status update", err)
+	}
+	return progress.UpdateReportedLSN(report)
 }
 
 func parseFrame(data []byte) (*pglogrepl.XLogData, bool, error) {

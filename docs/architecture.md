@@ -1,6 +1,6 @@
 # CDConnector architecture
 
-**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract) and [tracks transaction delivery](#transaction-delivery). The [Kafka producer](#kafka-producer) routes events by aggregate type and keys them by aggregate ID. The producer supports JSON by default and Avro with an external registry. The [checkpoint manager](#checkpoints-and-recovery) tracks progress in memory. The [ACK coordinator](#acknowledgment-coordination) advances it through fully delivered transactions. Sending feedback remains on the [roadmap](../ROADMAP.md).
+**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract) and [tracks transaction delivery](#transaction-delivery). The [Kafka producer](#kafka-producer) routes events by aggregate type and keys them by aggregate ID. The producer supports JSON by default and Avro with an external registry. The [checkpoint manager](#checkpoints-and-recovery) tracks progress in memory. The [ACK coordinator](#acknowledgment-coordination) advances it through fully delivered transactions. The stream reader [reports it to PostgreSQL](#status-feedback). Connecting these steps in the CLI remains on the [roadmap](../ROADMAP.md).
 
 ## Responsibilities
 
@@ -21,7 +21,7 @@ The current executable validates configuration and exits. The entry point constr
 | [internal/app](../internal/app) | Startup checks and reporting successful validation after the entire file passes |
 | [internal/observability](../internal/observability) | JSON logger construction with an injected writer |
 | [internal/config](../internal/config) | Typed YAML settings, environment expansion and local validation |
-| [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput, maps columns and buffers rows until commit |
+| [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput, maps columns and buffers rows until commit and reports safe progress |
 | [internal/outbox](../internal/outbox) | Defines the application event, validates the envelope and parses optional headers |
 | [internal/checkpoint](../internal/checkpoint) | Tracks read, candidate and reported LSNs for one connector session |
 | [internal/relay](../internal/relay) | Defines the sink interface, submits committed batches, tracks per-record and transaction outcomes and advances the candidate LSN in commit order |
@@ -79,7 +79,7 @@ The [slot adapter](../internal/source/postgres/slot.go) separates first setup fr
 | `Connections.EnsureSlot` during initial provisioning | Create a persistent logical slot with `pglogrepl` and `pgoutput` on the replication session, without exporting a snapshot. Recheck the catalog. | Validate and return the saved position. |
 | `Connections.ReadSlotPosition` during recovery | Return `ErrSlotMissing`. Stop and reconcile history. | Validate and return the saved position. |
 
-Both operations read [pg_replication_slots](https://www.postgresql.org/docs/17/view-pg-replication-slots.html) on the SQL session. The return value is `confirmed_flush_lsn`, the consumer’s confirmed position. PostgreSQL uses `restart_lsn` to track WAL retention. The adapter never advances, drops or resets a slot.
+Both operations read [pg_replication_slots](https://www.postgresql.org/docs/17/view-pg-replication-slots.html) on the SQL session. The return value is `confirmed_flush_lsn`, the consumer’s confirmed position. PostgreSQL uses `restart_lsn` to track WAL retention. These operations never advance the slot. The adapter never drops or resets one. Only [status feedback](#status-feedback) moves the confirmed position.
 
 - Require an inactive, persistent logical slot for the connected database using `pgoutput`. Resolve conflicting consumers before retrying. Inspection does not reserve the slot for a future stream.
 - Require a restart position, a nonzero confirmed position and WAL status `reserved` or `extended`. Treat `unreserved` as unsafe even if the files are still present. Check invalidation, conflicts and standby synchronization where the server exposes them.
@@ -87,11 +87,20 @@ Both operations read [pg_replication_slots](https://www.postgresql.org/docs/17/v
 
 ## Logical replication stream
 
-[Connections.ReadStream](../internal/source/postgres/stream.go) reads one existing slot and one publication on the dedicated replication session. Before starting, verify the insert-only publication and provision the slot if this is the first deployment. The reader calls `ReadSlotPosition` and starts [logical replication](https://www.postgresql.org/docs/17/protocol-replication.html) at the saved `confirmed_flush_lsn`. A missing or incompatible slot stops startup.
+[Connections.ReadStream](../internal/source/postgres/stream.go) reads one existing slot and one publication on the dedicated replication session. Before starting, verify the insert-only publication and provision the slot if this is the first deployment. The reader calls `ReadSlotPosition` and starts [logical replication](https://www.postgresql.org/docs/17/protocol-replication.html) at the saved `confirmed_flush_lsn`. A missing or incompatible slot stops startup. Pass a [checkpoint session](#checkpoints-and-recovery) started at that same position. A session from an earlier connection returns `ErrStaleSession`.
 
 The reader requests `pgoutput` protocol version 1. It passes each WAL frame to a synchronous handler in receive order. The handler owns the copied payload and must return promptly and honor cancellation. While it runs, the reader cannot process another frame or answer a keepalive. The [decoder](#pgoutput-decoding) consumes these frames in order. The [transaction reader](#transaction-buffering) groups mapped inserts by commit boundary.
 
-When PostgreSQL requests a keepalive reply, the reader reports the initial confirmed position for write, flush and apply. The server WAL end and received data can be ahead of that position. Neither receipt nor a successful handler call advances the checkpoint. [Delivery-based feedback](https://github.com/vietthanh1999/cdconnector/issues/26) is planned. Until then, expect replay on restart and monitor retained WAL.
+### Status feedback
+
+The reader sends the session's candidate LSN to PostgreSQL every second and immediately when a keepalive requests a reply. It uses that position for write, flush and apply. Neither receipt, the server WAL end nor a successful handler call advances it. Only [acknowledged transactions](#acknowledgment-coordination) do.
+
+For example, start at 100 and receive transactions ending at 120 and 140. If only the second is delivered, every status still reports 100. After the first is delivered, the next status reports 140 and the slot's `confirmed_flush_lsn` follows.
+
+- A successful write updates `ReportedLSN`. A failed write leaves it unchanged and stops the reader.
+- A confirmed position cannot move back. Keep outbox rows for as long as you may need to replay them.
+- Stopping the reader does not send a final status. Events delivered since the last one can arrive again.
+- The slot stays still while the outbox is quiet, even if other tables write WAL. PostgreSQL 15 and later omit transactions without outbox inserts from the stream. Monitor retained WAL.
 
 Cancellation interrupts network I/O. Handler failures, malformed frames and server errors stop the reader. Once streaming starts, exit closes the replication session to release the slot. The caller still closes the connection pair and opens a fresh pair before retrying.
 
@@ -201,7 +210,7 @@ The [key resolver](../internal/routing/key.go) copies the original UTF-8 bytes o
 
 The producer uses `acks=all` and franz-go’s default idempotent writes. The broker request timeout is 10 seconds. The record delivery timeout is the configured linger plus 30 seconds, measured from enqueue. A one-minute linger sets a 90-second timeout so a sparse batch still has time to reach the broker. The limit is approximate because retries can back off and an in-flight request with an unknown outcome may need to finish to preserve sequence numbers. Use a context deadline to limit the wait for a flush. Close releases the client even when flushing fails and returns the flush error.
 
-Producer idempotence covers retries within a session. A replay after restart can still duplicate an event. Checkpoint feedback remains planned.
+Producer idempotence covers retries within a session. A replay after restart can still duplicate an event. The slot advances only through [status feedback](#status-feedback).
 
 ## Kafka contract
 
@@ -268,22 +277,22 @@ A log sequence number (LSN) marks a WAL position. The [checkpoint manager](../in
 
 | Position | What moves it |
 | --- | --- |
-| `ReadLSN` | `UpdateReadLSN` records consumed WAL. The server's advertised WAL end may be further ahead. |
+| `ReadLSN` | `ReadTransactions` calls `UpdateReadLSN` at each commit before its handler runs. The server's advertised WAL end may be further ahead. |
 | `CandidateLSN` | `UpdateCandidateLSN` accepts a transaction end LSN after the caller establishes that every required delivery through that transaction succeeded. |
-| `ReportedLSN` | After a successful write, pass the exact report used for that write to `UpdateReportedLSN`. The slot may still confirm a different position on reconnect. |
+| `ReportedLSN` | After a successful write, `ReadStream` passes the exact report used for that write to `UpdateReportedLSN`. The slot may still confirm a different position on reconnect. |
 
 Snapshots satisfy `ReportedLSN ≤ CandidateLSN ≤ ReadLSN`. Equal updates succeed. Regressions, candidates beyond the read position and reports from other sessions fail without changing progress.
 
 For example, starting at 100 and reading through 150 leaves both delivery positions at 100. Once 120 is safe, `BuildProgressReport` captures 120. Send the value from `report.GetLSN()`. If the candidate reaches 140 during the write, recording that report still advances only to 120. On write failure, leave reported progress unchanged. [Run the checkpoint tests](development.md#checkpoint-tests) to reproduce this sequence.
 
-The manager performs no network I/O and cannot infer gaps from LSN values. The coordinator below supplies safe candidates. PostgreSQL feedback remains unchanged until [status reporting](https://github.com/vietthanh1999/cdconnector/issues/26) is implemented.
+The manager performs no network I/O and cannot infer gaps from LSN values. The coordinator below supplies safe candidates and [status feedback](#status-feedback) sends them.
 
 ### Acknowledgment coordination
 
 The [coordinator](../internal/relay/coordinator.go) is the only writer of `CandidateLSN`. Create one with `relay.StartCoordinator` for each connector session.
 
-1. Record the consumed position with `UpdateReadLSN`.
-2. Call `RegisterTransaction` in commit order with the number of rows, before submitting any of them.
+1. Pass the same checkpoint session to `ReadEvents` or `ReadTransactions`. The reader records the consumed position.
+2. In the handler, call `RegisterTransaction` in commit order with the number of rows, before submitting any of them.
 3. Pass every `DeliveryResult` to `ApplyDeliveryResult`. Use the results returned by `WaitForDelivery` or the callback of `PublishBatch`.
 
 With progress at 102, finishing transaction 104 while 103 is pending leaves the candidate at 102. The last missing success for 103 moves it directly to 104.

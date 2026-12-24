@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/vietthanh1999/cdconnector/internal/checkpoint"
 	"github.com/vietthanh1999/cdconnector/internal/config"
 	"github.com/vietthanh1999/cdconnector/internal/outbox"
 	"github.com/vietthanh1999/cdconnector/internal/routing"
@@ -82,7 +83,7 @@ func readPaidEvent(t *testing.T, custom bool) outbox.Event {
 	// JSON null is syntactically valid in PostgreSQL but not an event payload.
 	executeSQL(insert + paid + `, (gen_random_uuid(),'order','1002','OrderPaid',1,'null',NULL,now())`)
 	var events []outbox.Event
-	err = c.ReadEvents(ctx, source, fields, TransactionLimits{MaxRows: 2, MaxBytes: 4096}, func(_ context.Context, batch EventBatch) error {
+	err = c.ReadEvents(ctx, source, fields, TransactionLimits{MaxRows: 2, MaxBytes: 4096}, checkpoint.StartSession(uint64(start)), func(_ context.Context, batch EventBatch) error {
 		events = append(events, batch.Events...)
 		return nil
 	})

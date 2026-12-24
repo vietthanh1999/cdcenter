@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/vietthanh1999/cdconnector/internal/checkpoint"
 	"github.com/vietthanh1999/cdconnector/internal/config"
 )
 
@@ -54,7 +55,7 @@ func TestMappedStreamRefresh(t *testing.T) {
 
 	var ids []string
 	var boundaries string
-	err = c.ReadMappedOutbox(ctx, source, buildCustomFields(), func(_ context.Context, msg MappedMessage) error {
+	err = c.ReadMappedOutbox(ctx, source, buildCustomFields(), checkpoint.StartSession(uint64(start)), func(_ context.Context, msg MappedMessage) error {
 		switch {
 		case msg.Begin != nil:
 			boundaries += "B"
