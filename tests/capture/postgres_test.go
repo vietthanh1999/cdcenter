@@ -14,6 +14,7 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	pgcontainer "github.com/testcontainers/testcontainers-go/modules/postgres"
 
+	"github.com/vietthanh1999/cdconnector/internal/checkpoint"
 	"github.com/vietthanh1999/cdconnector/internal/config"
 	"github.com/vietthanh1999/cdconnector/internal/source/postgres"
 )
@@ -78,7 +79,7 @@ func captureHistory(t *testing.T, includeReceipt bool) (config.Connector, []post
 	var batches []postgres.EventBatch
 	streamCtx, stop := context.WithTimeout(ctx, 20*time.Second)
 	defer stop()
-	err = reader.ReadEvents(streamCtx, source, connector.Outbox, postgres.TransactionLimits{MaxRows: 10, MaxBytes: 65536},
+	err = reader.ReadEvents(streamCtx, source, connector.Outbox, postgres.TransactionLimits{MaxRows: 10, MaxBytes: 65536}, checkpoint.StartSession(uint64(start)),
 		func(_ context.Context, batch postgres.EventBatch) error {
 			batches = append(batches, batch)
 			for _, event := range batch.Events {

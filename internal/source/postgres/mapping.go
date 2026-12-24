@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pglogrepl"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/vietthanh1999/cdconnector/internal/checkpoint"
 	"github.com/vietthanh1999/cdconnector/internal/config"
 )
 
@@ -29,7 +30,7 @@ type MappedMessage struct {
 
 // ReadMappedOutbox resolves columns for one stream. Reconnecting always starts
 // with an empty mapping, even if the database reuses the same relation ID.
-func (c *Connections) ReadMappedOutbox(ctx context.Context, source config.Source, fields config.Outbox, handle func(context.Context, MappedMessage) error) error {
+func (c *Connections) ReadMappedOutbox(ctx context.Context, source config.Source, fields config.Outbox, progress *checkpoint.Manager, handle func(context.Context, MappedMessage) error) error {
 	if handle == nil {
 		return errors.New("postgres: missing mapped outbox handler")
 	}
@@ -37,7 +38,7 @@ func (c *Connections) ReadMappedOutbox(ctx context.Context, source config.Source
 		return err
 	}
 	var mapping columnMapping
-	return c.ReadOutbox(ctx, source.Slot, source.Publication, source.Table, func(ctx context.Context, msg pglogrepl.Message) error {
+	return c.ReadOutbox(ctx, source.Slot, source.Publication, source.Table, progress, func(ctx context.Context, msg pglogrepl.Message) error {
 		switch m := msg.(type) {
 		case *pglogrepl.BeginMessage:
 			return handle(ctx, MappedMessage{Begin: m})

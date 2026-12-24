@@ -6,17 +6,19 @@ import (
 	"strings"
 
 	"github.com/jackc/pglogrepl"
+
+	"github.com/vietthanh1999/cdconnector/internal/checkpoint"
 )
 
 // ReadOutbox delivers transaction boundaries, relation metadata and matching
 // inserts in wire order. Inserts are provisional until the matching COMMIT.
-func (c *Connections) ReadOutbox(ctx context.Context, slot, publication, table string, handle func(context.Context, pglogrepl.Message) error) error {
+func (c *Connections) ReadOutbox(ctx context.Context, slot, publication, table string, progress *checkpoint.Manager, handle func(context.Context, pglogrepl.Message) error) error {
 	schema, name, ok := strings.Cut(table, ".")
 	if !ok || strings.Contains(name, ".") || !isValidName(schema) || !isValidName(name) || handle == nil {
 		return errors.New("postgres: expected a schema-qualified outbox table and a message handler")
 	}
 	d := decoder{schema: schema, table: name, relations: make(map[uint32]relationShape)}
-	return c.ReadStream(ctx, slot, publication, func(ctx context.Context, frame pglogrepl.XLogData) error {
+	return c.ReadStream(ctx, slot, publication, progress, func(ctx context.Context, frame pglogrepl.XLogData) error {
 		msg, err := d.decodeMessage(frame.WALData)
 		if err != nil || msg == nil {
 			return err

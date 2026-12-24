@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pglogrepl"
 
+	"github.com/vietthanh1999/cdconnector/internal/checkpoint"
 	"github.com/vietthanh1999/cdconnector/internal/config"
 )
 
@@ -31,8 +32,9 @@ var ErrTransactionLimit = errors.New("postgres: outbox transaction exceeds confi
 
 // ReadTransactions delivers nonempty committed batches synchronously. The
 // handler owns each batch and must honor cancellation. Returning an error stops
-// the reader without sending delivery feedback.
-func (c *Connections) ReadTransactions(ctx context.Context, source config.Source, fields config.Outbox, limits TransactionLimits, handle func(context.Context, Transaction) error) error {
+// the reader. At each COMMIT the read LSN reaches the transaction end before
+// handle runs, so the handler can register the batch with the ACK coordinator.
+func (c *Connections) ReadTransactions(ctx context.Context, source config.Source, fields config.Outbox, limits TransactionLimits, progress *checkpoint.Manager, handle func(context.Context, Transaction) error) error {
 	if limits.MaxRows <= 0 || limits.MaxBytes <= 0 {
 		return errors.New("postgres: transaction row and byte limits must be positive")
 	}
@@ -43,13 +45,21 @@ func (c *Connections) ReadTransactions(ctx context.Context, source config.Source
 	// The buffer belongs to this stream only. Any exit discards the pending
 	// transaction and a reconnect starts from the slot's confirmed position.
 	buffer := transactionBuffer{limits: limits}
-	return c.ReadMappedOutbox(ctx, source, fields, func(ctx context.Context, msg MappedMessage) error {
+	return c.ReadMappedOutbox(ctx, source, fields, progress, func(ctx context.Context, msg MappedMessage) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		tx, err := buffer.consumeMessage(msg)
-		if err != nil || tx == nil {
+		if err != nil {
 			return err
+		}
+		if msg.Commit != nil {
+			if err := progress.UpdateReadLSN(uint64(msg.Commit.TransactionEndLSN)); err != nil {
+				return err
+			}
+		}
+		if tx == nil {
+			return nil
 		}
 		return handle(ctx, *tx)
 	})

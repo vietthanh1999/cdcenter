@@ -34,6 +34,8 @@
 
 **Reported LSN** — The position recorded after a successful feedback write, initially seeded from the slot. On reconnect the slot's confirmed position determines where to resume.
 
+**Status feedback** — A message that reports the candidate LSN to PostgreSQL, sent periodically or in reply to a keepalive.
+
 **Replay** — Redelivery of a previously recorded event with its original identity.
 
 **Retention window** — The period for which historical events remain available for replay.

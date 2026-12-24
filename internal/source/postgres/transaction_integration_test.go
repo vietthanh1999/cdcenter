@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vietthanh1999/cdconnector/internal/checkpoint"
 	"github.com/vietthanh1999/cdconnector/internal/config"
 )
 
@@ -50,7 +51,7 @@ func TestTransactionReplayAfterInterruption(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer reader.CloseSessions(context.Background())
-		return reader.ReadTransactions(ctx, connector.Source, connector.Outbox, TransactionLimits{MaxRows: maxRows, MaxBytes: 4096}, func(_ context.Context, tx Transaction) error {
+		return reader.ReadTransactions(ctx, connector.Source, connector.Outbox, TransactionLimits{MaxRows: maxRows, MaxBytes: 4096}, checkpoint.StartSession(uint64(start)), func(_ context.Context, tx Transaction) error {
 			batches = append(batches, tx)
 			return done
 		})

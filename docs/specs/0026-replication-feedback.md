@@ -34,12 +34,12 @@ Mỗi mốc có một nơi ghi duy nhất. `ReadTransactions` ghi mốc đã đ�
 
 ## 7. Tiêu chí nghiệm thu
 
-- [ ] Sau khi Kafka thật xác nhận mọi sự kiện, `confirmed_flush_lsn` đạt đúng LSN kết thúc của giao dịch cuối.
-- [ ] Khi một callback của giao dịch trước bị giữ, slot không vượt qua giao dịch đó dù giao dịch sau đã xong và PostgreSQL đã nhận thêm phản hồi.
-- [ ] Phản hồi được gửi định kỳ khi luồng nhàn rỗi. Yêu cầu của máy chủ được trả lời mà không chờ chu kỳ.
-- [ ] Khung WAL đến thành nhiều mảnh qua nhiều chu kỳ phản hồi vẫn được đọc nguyên vẹn.
-- [ ] Gửi lỗi giữ nguyên mốc đã báo. Phiên checkpoint cũ bị từ chối.
-- [ ] Sau khi kết nối lại, giao dịch đã xác nhận không được gửi lại và giao dịch mới vẫn đến.
+- [x] Sau khi Kafka thật xác nhận mọi sự kiện, `confirmed_flush_lsn` đạt đúng LSN kết thúc của giao dịch cuối.
+- [x] Khi một callback của giao dịch trước bị giữ, slot không vượt qua giao dịch đó dù giao dịch sau đã xong và PostgreSQL đã nhận thêm phản hồi.
+- [x] Phản hồi được gửi định kỳ khi luồng nhàn rỗi. Yêu cầu của máy chủ được trả lời mà không chờ chu kỳ.
+- [x] Khung WAL đến thành nhiều mảnh qua nhiều chu kỳ phản hồi vẫn được đọc nguyên vẹn.
+- [x] Gửi lỗi giữ nguyên mốc đã báo. Phiên checkpoint cũ bị từ chối.
+- [x] Sau khi kết nối lại, giao dịch đã xác nhận không được gửi lại và giao dịch mới vẫn đến.
 
 ## 8. Chiến lược kiểm thử
 

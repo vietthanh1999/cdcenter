@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -14,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pglogrepl"
+	"github.com/jackc/pgx/v5"
 	"github.com/linkedin/goavro/v2"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -38,6 +41,7 @@ func TestOutboxDelivery(t *testing.T) {
 	}
 	connector, batches := captureHistory(t, false)
 	connector.Sink.Brokers = []string{broker}
+	jsonConnector := connector
 	jsonEvents := checkTopicDelivery(t, connector, batches, "commerce.order.events.v1")
 
 	endpoint := startRegistry(t)
@@ -54,6 +58,80 @@ func TestOutboxDelivery(t *testing.T) {
 	avroEvents := checkTopicDelivery(t, connector, batches, topic)
 	if !reflect.DeepEqual(jsonEvents, avroEvents) {
 		t.Fatalf("wire contracts differ: JSON %+v Avro %+v", jsonEvents, avroEvents)
+	}
+	// Capture never acknowledged the slot, so the same history streams again.
+	checkSlotFeedback(t, jsonConnector, batches[len(batches)-1].EndLSN)
+}
+
+// checkSlotFeedback runs the live path from PostgreSQL through Kafka and back.
+func checkSlotFeedback(t *testing.T, connector config.Connector, want pglogrepl.LSN) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	producer, err := kafka.OpenProducer(ctx, connector.Sink, connector.Serialization)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer producer.CloseSink(ctx)
+	reader, err := postgres.OpenSessions(ctx, connector.Source.DSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.CloseSessions(context.Background())
+	observer, err := pgx.Connect(ctx, connector.Source.DSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer observer.Close(context.Background())
+	start, err := reader.ReadSlotPosition(ctx, connector.Source.Slot)
+	if err != nil || start >= want {
+		t.Fatalf("slot starts at %s before %s, error %v", start, want, err)
+	}
+	progress := checkpoint.StartSession(uint64(start))
+	coordinator := relay.StartCoordinator(connector.Name, progress)
+	streamCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	done := make(chan error, 1)
+	go func() {
+		done <- reader.ReadEvents(streamCtx, connector.Source, connector.Outbox, postgres.TransactionLimits{MaxRows: 10, MaxBytes: 65536}, progress,
+			func(ctx context.Context, batch postgres.EventBatch) error {
+				ref := relay.TransactionRef{Connector: connector.Name, XID: batch.XID, EndLSN: uint64(batch.EndLSN)}
+				if err := coordinator.RegisterTransaction(ref, len(batch.Events)); err != nil {
+					return err
+				}
+				attempt, err := relay.SubmitTransaction(ctx, producer, ref, batch.Events)
+				if err != nil {
+					return err
+				}
+				results, err := attempt.WaitForDelivery(ctx)
+				if err != nil {
+					return err
+				}
+				for _, result := range results {
+					if err := coordinator.ApplyDeliveryResult(result); err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+	}()
+	for confirmed := start; confirmed != want; {
+		select {
+		case err := <-done:
+			t.Fatalf("stream stopped at %s: %v", confirmed, err)
+		case <-time.After(50 * time.Millisecond):
+		}
+		var text string
+		if err := observer.QueryRow(ctx, "SELECT confirmed_flush_lsn::text FROM pg_replication_slots WHERE slot_name=$1", connector.Source.Slot).Scan(&text); err != nil {
+			t.Fatal(err)
+		}
+		if confirmed, err = pglogrepl.ParseLSN(text); err != nil || confirmed > want {
+			t.Fatalf("slot confirmed %s beyond %s, error %v", text, want, err)
+		}
+	}
+	stop()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("stream ended with %v", err)
 	}
 }
 

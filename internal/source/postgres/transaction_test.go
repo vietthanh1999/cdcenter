@@ -96,7 +96,7 @@ func TestIncompleteTransaction(t *testing.T) {
 
 func TestInvalidTransactionLimits(t *testing.T) {
 	for _, limits := range []TransactionLimits{{MaxRows: 1}, {MaxBytes: 1}, {MaxRows: -1, MaxBytes: 1}} {
-		err := (&Connections{}).ReadTransactions(t.Context(), config.Source{}, config.Outbox{}, limits, func(context.Context, Transaction) error { return nil })
+		err := (&Connections{}).ReadTransactions(t.Context(), config.Source{}, config.Outbox{}, limits, nil, func(context.Context, Transaction) error { return nil })
 		if err == nil || !strings.Contains(err.Error(), "limits must be positive") {
 			t.Fatalf("expected invalid limits error, got %v", err)
 		}

@@ -53,6 +53,7 @@ The following 25 entries describe the implementation at [ab78dc3](https://github
 
 ## Spec-first work
 
+- [#26 · Gửi tiến độ an toàn về PostgreSQL](specs/0026-replication-feedback.md)
 - [Làm rõ lỗi và tên gọi của bộ điều phối ACK sau review PR #92](specs/ack-coordinator-review.md)
 - [#25 · Điều phối ACK theo chuỗi giao dịch liên tục](specs/0025-transaction-ack.md)
 - [Khắc phục tám vấn đề trong cấu hình, luồng sự kiện và lint](specs/review-findings.md)

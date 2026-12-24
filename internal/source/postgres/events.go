@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pglogrepl"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/vietthanh1999/cdconnector/internal/checkpoint"
 	"github.com/vietthanh1999/cdconnector/internal/config"
 	"github.com/vietthanh1999/cdconnector/internal/outbox"
 )
@@ -23,11 +24,11 @@ type EventBatch struct {
 
 // ReadEvents validates a committed transaction in full before calling handle.
 // Mapping errors stop the stream without publishing a prefix or advancing the slot.
-func (c *Connections) ReadEvents(ctx context.Context, source config.Source, fields config.Outbox, limits TransactionLimits, handle func(context.Context, EventBatch) error) error {
+func (c *Connections) ReadEvents(ctx context.Context, source config.Source, fields config.Outbox, limits TransactionLimits, progress *checkpoint.Manager, handle func(context.Context, EventBatch) error) error {
 	if handle == nil {
 		return errors.New("postgres: missing event handler")
 	}
-	return c.ReadTransactions(ctx, source, fields, limits, func(ctx context.Context, tx Transaction) error {
+	return c.ReadTransactions(ctx, source, fields, limits, progress, func(ctx context.Context, tx Transaction) error {
 		batch, err := tx.buildEvents(ctx)
 		if err != nil {
 			return err
