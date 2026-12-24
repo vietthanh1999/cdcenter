@@ -17,11 +17,15 @@ Configuration validated. Connectors: 1. Streaming is not available yet.
 
 On success, stderr receives one JSON record per connector with time, level, message, component and connector name. An invalid configuration exits with status 1. No connector is reported as validated until all checks pass.
 
+## Checkpoint tests
+
+Run `go test -race -count=1 ./internal/checkpoint` to exercise the [per-session progress rules](architecture.md#checkpoints-and-recovery) without services. Tests cover independent connectors, duplicate and stale updates, in-flight feedback and concurrent snapshots.
+
 ## Project lint
 
 Run `make spec-check` to validate every [Vietnamese task spec](spec-first.md) and the nine-section [template](spec-template.md). The same tests run under `make lint`. Run `SPEC_BASE=origin/main make spec-check` to include commit order. For stacked branches, use the actual PR target in place of `origin/main`. The PR lint step supplies both commit IDs. Branch pushes check content only.
 
-The [architecture tests](../tests/architecture/architecture_test.go) inspect production dependencies for the active Go build. Cobra belongs in the CLI, pgx and pglogrepl in the PostgreSQL source, franz-go in the Kafka sink, and Hamba Avro in encoding or the registry client. Configuration, routing, outbox and relay must stay independent of HTTP, Cobra, Avro, the registry and concrete source or sink adapters, including indirect dependencies. Integration tests may import drivers directly.
+The [architecture tests](../tests/architecture/architecture_test.go) inspect production dependencies for the active Go build. Cobra belongs in the CLI, pgx and pglogrepl in the PostgreSQL source, franz-go in the Kafka sink, and Hamba Avro in encoding or the registry client. Configuration, routing, outbox, checkpoint and relay must stay independent of HTTP, Cobra, Avro, the registry and concrete source or sink adapters, including indirect dependencies. Integration tests may import drivers directly.
 
 ## Continuous integration
 

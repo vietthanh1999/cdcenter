@@ -27,10 +27,10 @@ Việc tính chuỗi ACK liên tục thuộc [#25](https://github.com/vietthanh1
 
 ## 7. Tiêu chí nghiệm thu
 
-- [ ] Đọc xa hơn không tự tăng mốc an toàn. Mốc an toàn không vượt vị trí đã đọc.
-- [ ] Cập nhật trùng không gây lỗi. Cập nhật lùi bị từ chối và không đổi trạng thái.
-- [ ] Ghi nhận đúng mốc đã gửi kể cả khi mốc an toàn thay đổi. Không nhận bản chụp thuộc phiên khác.
-- [ ] Hai connector độc lập, kể cả khi có cập nhật đồng thời.
+- [x] Đọc xa hơn không tự tăng mốc an toàn. Mốc an toàn không vượt vị trí đã đọc.
+- [x] Cập nhật trùng không gây lỗi. Cập nhật lùi bị từ chối và không đổi trạng thái.
+- [x] Ghi nhận đúng mốc đã gửi kể cả khi mốc an toàn thay đổi. Không nhận bản chụp thuộc phiên khác.
+- [x] Hai connector độc lập, kể cả khi có cập nhật đồng thời.
 
 ## 8. Chiến lược kiểm thử
 

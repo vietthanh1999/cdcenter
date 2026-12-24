@@ -1,6 +1,6 @@
 # CDConnector architecture
 
-**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract) and [tracks transaction delivery](#transaction-delivery). The [Kafka producer](#kafka-producer) routes events by aggregate type and keys them by aggregate ID. The producer supports JSON by default and Avro with an external registry. Delivery-based checkpoints remain on the [roadmap](../ROADMAP.md).
+**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract) and [tracks transaction delivery](#transaction-delivery). The [Kafka producer](#kafka-producer) routes events by aggregate type and keys them by aggregate ID. The producer supports JSON by default and Avro with an external registry. The [checkpoint manager](#checkpoints-and-recovery) tracks progress in memory. Coordinating acknowledgments and sending feedback remain on the [roadmap](../ROADMAP.md).
 
 ## Responsibilities
 
@@ -23,6 +23,7 @@ The current executable validates configuration and exits. The entry point constr
 | [internal/config](../internal/config) | Typed YAML settings, environment expansion and local validation |
 | [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput, maps columns and buffers rows until commit |
 | [internal/outbox](../internal/outbox) | Defines the application event, validates the envelope and parses optional headers |
+| [internal/checkpoint](../internal/checkpoint) | Tracks read, candidate and reported LSNs for one connector session |
 | [internal/relay](../internal/relay) | Defines the sink interface, submits committed batches and tracks per-record and transaction outcomes |
 | [internal/encoding](../internal/encoding) | Selects the value encoder and serializes the event envelope as JSON or framed Avro |
 | [internal/schemaregistry](../internal/schemaregistry) | Fetches pinned Avro writers and caches them per connector |
@@ -38,15 +39,9 @@ The current executable validates configuration and exits. The entry point constr
 | [tests/naming](../tests/naming) | Enforces the Go function and method naming rule across source and tests |
 | [tests/docs](../tests/docs) | Cross-package checks for published documentation |
 
-### Planned relay packages
+### Relay integration
 
-Introduce these packages as the corresponding behavior ships. Keep command parsing in the CLI and start the relay only after validation succeeds.
-
-| Proposed package | Owns |
-| --- | --- |
-| `internal/checkpoint` | Tracking which consecutive transactions have received all required delivery acknowledgments |
-
-Connector lifecycle, bounded queues, ordering, retries and shutdown coordination are planned for the relay. The relay defines the interfaces it consumes. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. Only the checkpoint tracker decides which position is safe to send back to PostgreSQL.
+Connector lifecycle, bounded queues, ordering, retries and shutdown coordination are planned for the relay. The relay defines the interfaces it consumes. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. The planned ACK coordinator will establish the contiguous delivery prefix before updating the checkpoint manager.
 
 ## PostgreSQL sessions
 
@@ -267,7 +262,19 @@ Validate schema compatibility before deployment and retain mappings and schemas 
 
 ## Checkpoints and recovery
 
-A log sequence number (LSN) marks a WAL position. Transaction delivery currently leaves PostgreSQL feedback unchanged. The planned checkpoint manager will advance feedback only through the contiguous prefix of fully acknowledged transactions. If transaction 104 completes while 103 is pending, keep progress at 102 until every record in 103 succeeds.
+A log sequence number (LSN) marks a WAL position. The [checkpoint manager](../internal/checkpoint/manager.go) tracks one connector session in memory. Call `checkpoint.StartSession` with the slot's confirmed position on every connection. That value seeds all three fields returned by `ReadProgress`.
+
+| Position | What moves it |
+| --- | --- |
+| `ReadLSN` | `UpdateReadLSN` records consumed WAL. The server's advertised WAL end may be further ahead. |
+| `CandidateLSN` | `UpdateCandidateLSN` accepts a transaction end LSN after the caller establishes that every required delivery through that transaction succeeded. |
+| `ReportedLSN` | After a successful write, pass the exact report used for that write to `UpdateReportedLSN`. The slot may still confirm a different position on reconnect. |
+
+Snapshots satisfy `ReportedLSN ≤ CandidateLSN ≤ ReadLSN`. Equal updates succeed. Regressions, candidates beyond the read position and reports from other sessions fail without changing progress.
+
+For example, starting at 100 and reading through 150 leaves both delivery positions at 100. Once 120 is safe, `BuildProgressReport` captures 120. Send the value from `report.GetLSN()`. If the candidate reaches 140 during the write, recording that report still advances only to 120. On write failure, leave reported progress unchanged. [Run the checkpoint tests](development.md#checkpoint-tests) to reproduce this sequence.
+
+The manager performs no network I/O and cannot infer gaps from LSN values. Transaction delivery currently leaves PostgreSQL feedback unchanged. The planned coordinator must hold progress at 102 if transaction 104 finishes while 103 is pending.
 
 ![Example checkpoint positions](images/checkpoint.svg)
 

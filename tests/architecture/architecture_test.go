@@ -23,7 +23,7 @@ var driverOwners = map[string][]string{
 	"github.com/hamba/avro":      {"internal/encoding", "internal/schemaregistry"},
 }
 
-var corePackages = []string{"internal/config", "internal/routing", "internal/outbox", "internal/relay"}
+var corePackages = []string{"internal/checkpoint", "internal/config", "internal/routing", "internal/outbox", "internal/relay"}
 var blockedDependencies = []string{
 	"net/http", "internal/source", "internal/sink", "internal/schemaregistry",
 	"github.com/hamba/avro", "github.com/spf13/cobra",
@@ -53,6 +53,7 @@ func TestArchitectureRules(t *testing.T) {
 		owner, dep      string
 		direct, allowed bool
 	}{
+		{"internal/checkpoint", "internal/source/postgres", false, false},
 		{"internal/config", "net/http", false, false},
 		{"internal/config", "net/url", true, true},
 		{"internal/relay", "internal/sink/kafka", false, false},

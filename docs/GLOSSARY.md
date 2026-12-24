@@ -26,6 +26,10 @@
 
 **Checkpoint** — The latest consecutive transaction boundary the relay can safely acknowledge to PostgreSQL.
 
+**Candidate LSN** — The transaction end position eligible for feedback. Reading more WAL alone leaves this position unchanged.
+
+**Reported LSN** — The position recorded after a successful feedback write, initially seeded from the slot. On reconnect the slot's confirmed position determines where to resume.
+
 **Replay** — Redelivery of a previously recorded event with its original identity.
 
 **Retention window** — The period for which historical events remain available for replay.
