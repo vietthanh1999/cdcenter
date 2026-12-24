@@ -4,7 +4,7 @@ This directory is the source of truth for CDConnector's supported behavior and d
 
 | Question | Authoritative reference |
 | --- | --- |
-| How do I start a task? | [Spec-first workflow](spec-first.md) · [Vietnamese template](spec-template.md) · [Task specs](specs) |
+| How do I start a task? | [Spec-first workflow](spec-first.md) · [Vietnamese template](spec-template.md) · [Task index by issue](specifications.md) |
 | What can I run today? | [Development and CLI](development.md) |
 | How do I navigate the code with a local index? | [CodeGraph](development.md#codegraph) |
 | How do I compare JSON and Avro delivery? | [Outbox delivery check](development.md#outbox-delivery-check) |

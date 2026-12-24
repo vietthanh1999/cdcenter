@@ -4,7 +4,7 @@ Every new task starts with a Vietnamese spec, including fixes, refactors, CI and
 
 ## Define a verifiable outcome
 
-Read the issue, [glossary](GLOSSARY.md), relevant guides and [decisions](adr). Copy the [Vietnamese template](spec-template.md) to `docs/specs/<task>.md`. Use a lowercase hyphenated slug and include the issue number when available, such as `24-checkpoint-recovery.md`. See [a completed example](specs/project-guardrails.md).
+Read the issue, [glossary](GLOSSARY.md), relevant guides and [decisions](adr). Copy the [Vietnamese template](spec-template.md) to `docs/specs/<task>.md`. Use a lowercase hyphenated slug. For issue-backed tasks, pad the issue number to four digits so filenames sort numerically, for example `0001-go-module.md`, `0010-logical-slot.md` and `0024-lsn-checkpoint-manager.md`. Keep the original issue number in the title and GitHub links. For tasks without an issue, use the slug alone. See [a completed example](specs/project-guardrails.md).
 
 Keep the nine numbered level-two headings in order and replace every `[Cần điền]` prompt. Write Vietnamese prose under each heading. Preserve literal identifiers and commands. Small changes can use one sentence per section. Explain why a risk or dependency is absent when relevant.
 
@@ -34,4 +34,4 @@ Keep the spec in Git. Publish issues, labels, dependency links or PRs only when 
 2. Reproduce the failure or add a failing test. Implement the change and update affected guides, examples and diagrams. Revise the same spec before implementing changes in scope.
 3. Run `make check` and relevant integration checks. Record evidence for each criterion and link the spec in the PR. Review meaning, coverage and Vietnamese clarity manually.
 
-The [lint job](development.md#project-lint) checks headings, placeholder removal, Vietnamese characters per section, a numbered story and an acceptance checkbox. It checks the initial spec and the version at the PR head. For a local history check, run `SPEC_BASE=origin/main make spec-check` with an up-to-date target ref. Use the parent branch for a stacked PR. Completed tasks without a spec require no backfill.
+The [lint job](development.md#project-lint) checks headings, placeholder removal, Vietnamese characters per section, a numbered story and an acceptance checkbox. It checks the initial spec and the version at the PR head. For a local history check, run `SPEC_BASE=origin/main make spec-check` with an up-to-date target ref. Use the parent branch for a stacked PR. Link the new specification in the [task index](specifications.md). Historical entries are explicitly marked as retrospective and identify the revision used for verification.
