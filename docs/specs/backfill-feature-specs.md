@@ -14,7 +14,7 @@ Viết một đặc tả tiếng Việt cho mỗi issue từ #1 đến #23 và h
 
 ## 4. Hành vi mong đợi
 
-Mục lục phân nhóm theo luồng xử lý. Mỗi bản hồi cứu chỉ rõ phiên bản đối chiếu. Người đọc nhận biết được thay đổi tên dự án, phạm vi hiện hành và các issue còn mở.
+Mục lục phân nhóm theo luồng xử lý. Tên tệp có số issue dùng tiền tố bốn chữ số như 0001, 0002 và 0010 để sắp xếp đúng thứ tự. Giữ nguyên tên của các đặc tả không gắn issue. Mỗi bản hồi cứu chỉ rõ phiên bản đối chiếu. Người đọc nhận biết được thay đổi tên dự án, phạm vi hiện hành và các issue còn mở.
 
 ## 5. Quyết định thiết kế và kiến trúc
 
@@ -28,6 +28,7 @@ Không viết lại lịch sử commit, thay đổi mã chạy, đóng issue hay
 
 - [x] Có đủ 25 bản hồi cứu riêng, không trùng mã issue và có liên kết tra cứu.
 - [x] Tất cả đặc tả qua kiểm tra cấu trúc và liên kết. Phạm vi kiểm thử được mô tả đúng với bằng chứng.
+- [ ] Danh sách tệp theo tên giữ đúng thứ tự số issue, bao gồm #24. Lint từ chối tiền tố thiếu chữ số.
 
 ## 8. Chiến lược kiểm thử
 
