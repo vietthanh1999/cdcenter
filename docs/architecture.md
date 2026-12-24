@@ -1,6 +1,6 @@
 # CDConnector architecture
 
-**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract) and [tracks transaction delivery](#transaction-delivery). The [Kafka producer](#kafka-producer) routes events by aggregate type and keys them by aggregate ID. The producer supports JSON by default and Avro with an external registry. The [checkpoint manager](#checkpoints-and-recovery) tracks progress in memory. The [ACK coordinator](#acknowledgment-coordination) advances it through fully delivered transactions. The stream reader [reports it to PostgreSQL](#status-feedback). Connecting these steps in the CLI remains on the [roadmap](../ROADMAP.md).
+**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract) and [tracks transaction delivery](#transaction-delivery) and [retries transient failures](#delivery-retry). The [Kafka producer](#kafka-producer) routes events by aggregate type and keys them by aggregate ID. The producer supports JSON by default and Avro with an external registry. The [checkpoint manager](#checkpoints-and-recovery) tracks progress in memory. The [ACK coordinator](#acknowledgment-coordination) advances it through fully delivered transactions. The stream reader [reports it to PostgreSQL](#status-feedback). Connecting these steps in the CLI remains on the [roadmap](../ROADMAP.md).
 
 ## Responsibilities
 
@@ -24,7 +24,7 @@ The current executable validates configuration and exits. The entry point constr
 | [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput, maps columns and buffers rows until commit and reports safe progress |
 | [internal/outbox](../internal/outbox) | Defines the application event, validates the envelope and parses optional headers |
 | [internal/checkpoint](../internal/checkpoint) | Tracks read, candidate and reported LSNs for one connector session |
-| [internal/relay](../internal/relay) | Defines the sink interface, submits committed batches, tracks per-record and transaction outcomes and advances the candidate LSN in commit order |
+| [internal/relay](../internal/relay) | Defines the sink interface, submits committed batches, tracks per-record and transaction outcomes, retries transient failures and advances the candidate LSN in commit order |
 | [internal/encoding](../internal/encoding) | Selects the value encoder and serializes the event envelope as JSON or framed Avro |
 | [internal/schemaregistry](../internal/schemaregistry) | Fetches pinned Avro writers and caches them per connector |
 | [internal/routing](../internal/routing) | Parses topic templates and resolves Kafka topic names and record keys from logical aggregate fields |
@@ -41,7 +41,7 @@ The current executable validates configuration and exits. The entry point constr
 
 ### Relay integration
 
-Connector lifecycle, bounded queues, ordering, retries and shutdown coordination are planned for the relay. The relay defines the interfaces it consumes. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. The [ACK coordinator](#acknowledgment-coordination) establishes the contiguous delivery prefix before updating the checkpoint manager.
+Connector lifecycle, bounded queues, ordered workers and shutdown coordination are planned for the relay. The relay defines the interfaces it consumes. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. The [ACK coordinator](#acknowledgment-coordination) establishes the contiguous delivery prefix before updating the checkpoint manager.
 
 ## PostgreSQL sessions
 
@@ -200,6 +200,23 @@ Call `WaitForDelivery(ctx)` on the handle even after a submission error. It wait
 
 Keep event data immutable until the accepted callbacks finish. A retry can duplicate an earlier successful record. Consumers should deduplicate by event ID. The encoder path propagates errors without a fallback. The [delivery test](development.md#outbox-delivery-check) verifies both formats against disposable services.
 
+## Delivery retry
+
+[`relay.DeliverTransaction`](../internal/relay/retry.go) submits a transaction, waits for every outcome and retries transient failures until all rows are delivered. On success it returns one result per row with the original index. Pass them to the [ACK coordinator](#acknowledgment-coordination). A permanent failure or cancellation returns an error and no results, so the checkpoint stays behind the transaction.
+
+| Failure | Handling |
+| --- | --- |
+| Delivery timeout, full producer queue or a Kafka error marked retriable | Transient. Retry after a delay. A missing topic is in this group. |
+| Registry timeout, HTTP 408, 429 or 5xx | Transient. The connector keeps its Avro encoder and never falls back to JSON. |
+| Denied access, missing or incompatible schema, invalid event or oversized record | Permanent. Stop and return the error with its row number. |
+| Unrecognized error | Permanent, so that it surfaces instead of repeating. |
+
+The sink marks transient errors with `relay.ErrTransient`. If one attempt has both kinds, it stops. `BuildRetryPolicy` starts with a delay of up to 200 ms and doubles the limit after each failure to at most 30 seconds. Each wait is random within the upper half of its limit. Attempts are unlimited. Cancel the context to stop, and use `OnRetry` to log each failure.
+
+A retry resumes each affected aggregate at its first failed row. For rows A1, B1 and A2, a failure of A1 sends A1 and A2 again but not B1. A2 can appear twice, and the final copies are in source order. The franz-go client also retries within its delivery timeout. The relay waits for that final outcome, so two copies of a row are never in flight together.
+
+Retries block the caller. Inside a `ReadEvents` handler they also block [status feedback](#status-feedback). PostgreSQL can close the connection when an outage exceeds `wal_sender_timeout`, 60 seconds by default. The slot stays in place and the events stream again after a reconnect. A [bounded buffer](https://github.com/vietthanh1999/cdconnector/issues/32) is planned to separate reading from delivery.
+
 ## Kafka producer
 
 [OpenProducer](../internal/sink/kafka/producer.go) checks the [topic template](configuration.md#topic-naming) and transport settings, then pings the configured brokers with a five-second deadline or the caller’s earlier deadline. Startup failure closes the client. The CLI still runs offline.
@@ -255,7 +272,7 @@ Both encoders check cancellation first, normalize the timestamp to UTC and valid
 2. Encode the entire event as an Avro record. Map the JSON payload to its declared Avro fields without lossy coercion. Reject duplicate member names within each JSON object, including escaped equivalents, before building the Avro record. For the example above, the payload contains a numeric `order_id`.
 3. Prefix the binary record with a zero byte and the four-byte big-endian schema ID. Consumers use that ID to fetch the writer schema and decode the record.
 
-Each connector owns a read-only [registry client](../internal/schemaregistry/client.go). It coalesces concurrent misses and caches up to 128 successful lookups in insertion order. Canceling a caller stops its wait. A shared request may finish for other callers within a five-second HTTP timeout. Responses are limited to 1 MiB. Errors distinguish temporary failures, access denial, missing schemas and invalid writers. Failed lookups are never cached. No automatic retry runs in this client.
+Each connector owns a read-only [registry client](../internal/schemaregistry/client.go). It coalesces concurrent misses and caches up to 128 successful lookups in insertion order. Canceling a caller stops its wait. A shared request may finish for other callers within a five-second HTTP timeout. Responses are limited to 1 MiB. Errors distinguish temporary failures, access denial, missing schemas and invalid writers. Failed lookups are never cached. The client does not retry. [Delivery retry](#delivery-retry) repeats temporary failures.
 
 Validate schema compatibility before deployment and retain mappings and schemas for historical replay. A missing mapping, incompatible payload or unresolved schema blocks delivery and checkpoint advancement for that transaction. Never fall back to JSON.
 
@@ -293,7 +310,7 @@ The [coordinator](../internal/relay/coordinator.go) is the only writer of `Candi
 
 1. Pass the same checkpoint session to `ReadEvents` or `ReadTransactions`. The reader records the consumed position.
 2. In the handler, call `RegisterTransaction` in commit order with the number of rows, before submitting any of them.
-3. Pass every `DeliveryResult` to `ApplyDeliveryResult`. Use the results returned by `WaitForDelivery` or the callback of `PublishBatch`.
+3. Pass every `DeliveryResult` to `ApplyDeliveryResult`. Use the results returned by `DeliverTransaction` or `WaitForDelivery`, or the callback of `PublishBatch`.
 
 With progress at 102, finishing transaction 104 while 103 is pending leaves the candidate at 102. The last missing success for 103 moves it directly to 104.
 
@@ -304,7 +321,7 @@ With progress at 102, finishing transaction 104 while 103 is pending leaves the 
 | Transaction with no rows | It needs no delivery but waits for earlier transactions. The PostgreSQL reader currently omits these batches. |
 | Out-of-order registration, unread LSN, foreign connector, negative row count, unknown transaction or invalid row | The call returns an error and leaves progress unchanged. |
 
-A permanently failed row therefore holds the candidate. The coordinator does not retry it or limit the number of pending transactions.
+A permanently failed row therefore holds the candidate. [Delivery retry](#delivery-retry) handles transient failures. The coordinator does not limit the number of pending transactions.
 
 ![Example checkpoint positions](images/checkpoint.svg)
 

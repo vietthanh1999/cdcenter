@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"github.com/vietthanh1999/cdconnector/internal/config"
@@ -16,6 +17,7 @@ import (
 	"github.com/vietthanh1999/cdconnector/internal/outbox"
 	"github.com/vietthanh1999/cdconnector/internal/relay"
 	"github.com/vietthanh1999/cdconnector/internal/routing"
+	"github.com/vietthanh1999/cdconnector/internal/schemaregistry"
 )
 
 // Producer implements relay.Sink. The caller serializes operations.
@@ -105,14 +107,28 @@ func (p *Producer) PublishEvent(ctx context.Context, event outbox.Event, complet
 	event.Headers = nil
 	value, err := p.encodeValue(ctx, topic, event)
 	if err != nil {
-		return fmt.Errorf("kafka: encode value: %w", err)
+		return fmt.Errorf("kafka: encode value: %w", mapDeliveryError(err))
 	}
 	// TryProduce reports even queue saturation through the promise.
 	msg := &kgo.Record{Topic: topic, Key: key, Value: value, Headers: mapHeaders(headers)}
 	p.client.TryProduce(ctx, msg, func(_ *kgo.Record, err error) {
-		complete(err)
+		complete(mapDeliveryError(err))
 	})
 	return nil
+}
+
+// mapDeliveryError classifies final outcomes for the relay. franz-go has already
+// used its own retries by this point. Unrecognized errors stay permanent.
+func mapDeliveryError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, schemaregistry.ErrTransient),
+		errors.Is(err, kgo.ErrRecordTimeout), errors.Is(err, kgo.ErrRecordRetries), errors.Is(err, kgo.ErrMaxBuffered),
+		kerr.IsRetriable(err), kgo.IsRetryableBrokerErr(err):
+		return fmt.Errorf("%w: %w", relay.ErrTransient, err)
+	}
+	return err
 }
 
 func (p *Producer) FlushEvents(ctx context.Context) error {

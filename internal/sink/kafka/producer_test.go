@@ -4,13 +4,17 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"github.com/vietthanh1999/cdconnector/internal/config"
+	"github.com/vietthanh1999/cdconnector/internal/encoding"
 	"github.com/vietthanh1999/cdconnector/internal/outbox"
 	"github.com/vietthanh1999/cdconnector/internal/relay"
 	"github.com/vietthanh1999/cdconnector/internal/routing"
@@ -61,7 +65,7 @@ func TestUnavailableBrokerFailsStartupAndDelivery(t *testing.T) {
 		t.Fatalf("expected one timed-out delivery, got %v, error %v", results, err)
 	}
 	result := results[0]
-	if !errors.Is(result.Err, kgo.ErrRecordTimeout) || result.Transaction != source || result.EventID != event.ID {
+	if !errors.Is(result.Err, kgo.ErrRecordTimeout) || !errors.Is(result.Err, relay.ErrTransient) || result.Transaction != source || result.EventID != event.ID {
 		t.Fatalf("delivery results %v, error %v", results, err)
 	}
 	for range 2 {
@@ -221,5 +225,66 @@ func TestProducerCompressionModes(t *testing.T) {
 		if !ok || (codec == kgo.NoCompression()) != (mode == "" || mode == "none") {
 			t.Errorf("unexpected Kafka codec for %q", mode)
 		}
+	}
+}
+
+func TestDeliveryErrorClassification(t *testing.T) {
+	for _, tc := range []struct {
+		err       error
+		transient bool
+	}{
+		{kgo.ErrRecordTimeout, true},
+		{kgo.ErrRecordRetries, true},
+		{kgo.ErrMaxBuffered, true},
+		{kerr.NotEnoughReplicas, true},
+		{kerr.UnknownTopicOrPartition, true},
+		{kerr.MessageTooLarge, false},
+		{kerr.TopicAuthorizationFailed, false},
+		{kgo.ErrClientClosed, false},
+		{context.Canceled, false},
+		{errors.New("unrecognized"), false},
+	} {
+		got := mapDeliveryError(tc.err)
+		if !errors.Is(got, tc.err) || errors.Is(got, relay.ErrTransient) != tc.transient {
+			t.Errorf("%v: got %v, want transient %t", tc.err, got, tc.transient)
+		}
+	}
+	if mapDeliveryError(nil) != nil {
+		t.Error("success became an error")
+	}
+}
+
+func TestRegistryErrorClassification(t *testing.T) {
+	status := http.StatusServiceUnavailable
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+	defer server.Close()
+	cfg := buildConfig("127.0.0.1:1")
+	client, err := createProducer(cfg, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	topics, err := routing.ParseTopicTemplate(cfg.TopicTemplate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoder, err := encoding.ResolveEncoder(config.Serialization{
+		Format: "avro", SchemaRegistry: config.SchemaRegistry{URL: server.URL},
+		Mappings: []config.SchemaMapping{{Topic: "test.order.events.v1", EventType: "OrderPaid", EventVersion: 1, Subject: "paid", Revision: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &Producer{client: client, topics: topics, encodeValue: encoder}
+	event := outbox.Event{ID: "paid", AggregateType: "order", AggregateID: "1001", EventType: "OrderPaid", EventVersion: 1, OccurredAt: time.Now(), Payload: []byte("{}")}
+	for code, transient := range map[int]bool{503: true, 429: true, 401: false, 404: false, 400: false} {
+		status = code
+		err := p.PublishEvent(t.Context(), event, func(error) { t.Error("unencoded event reached Kafka") })
+		if err == nil || errors.Is(err, relay.ErrTransient) != transient {
+			t.Errorf("status %d: got %v, want transient %t", code, err, transient)
+		}
+	}
+	if client.BufferedProduceRecords() != 0 {
+		t.Error("registry failure enqueued a record")
 	}
 }

@@ -19,7 +19,7 @@ import (
 // just because the identifier contains a capital letter.
 var verbs = strings.Fields(`
  add advance apply begin build capture check clear close collect commit complete connect consume convert count create
- decode delete discard encode ensure execute expand expect fetch find flush format fuzz get handle
+ decode delete deliver discard encode ensure execute expand expect fetch find flush format fuzz get handle
  has insert is list load map matches merge open parse process project publish read receive refresh register
  release remove reset resolve retry return run save send set split start stop store submit test update
  validate wait write
@@ -150,7 +150,7 @@ func TestFunctionNames(t *testing.T) {
 
 func TestNameRules(t *testing.T) {
 	domainNames := readDomainNames(t)
-	for _, name := range []string{"ListCompressionModes", "AdvanceCheckpoint", "ValidateCheckpoint", "BuildReport", "captureHistory", "registerSchema", "ValidateFormat", "MatchesTopic", "OpenRegistry", "ValidateEndpoint", "ResolveWriter", "TestRegistryCache", "SubmitTransaction", "WaitForDelivery", "ResolveEncoder", "OpenProducer", "completeEvent", "collectResult", "FlushEvents", "CloseSink", "ReadSlotPosition", "parseWALFrame", "getDSN", "runCLI", "TestCapture", "validateEvent"} {
+	for _, name := range []string{"ListCompressionModes", "AdvanceCheckpoint", "ValidateCheckpoint", "BuildReport", "captureHistory", "registerSchema", "ValidateFormat", "MatchesTopic", "OpenRegistry", "ValidateEndpoint", "ResolveWriter", "TestRegistryCache", "SubmitTransaction", "DeliverTransaction", "WaitForDelivery", "ResolveEncoder", "OpenProducer", "completeEvent", "collectResult", "FlushEvents", "CloseSink", "ReadSlotPosition", "parseWALFrame", "getDSN", "runCLI", "TestCapture", "validateEvent"} {
 		if problem := checkName(name, domainNames); problem != "" {
 			t.Errorf("%s: %s", name, problem)
 		}

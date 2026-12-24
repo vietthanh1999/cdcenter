@@ -24,6 +24,7 @@ This directory is the source of truth for CDConnector's supported behavior and d
 | How are deliveries associated with source records? | [Sink contract](architecture.md#sink-contract) |
 | How do read, candidate and reported LSNs differ? | [Checkpoints and recovery](architecture.md#checkpoints-and-recovery) · [Tests](development.md#checkpoint-tests) |
 | When does the slot advance? | [Status feedback](architecture.md#status-feedback) · [Tests](development.md#status-feedback-tests) |
+| Which failures are retried, and in what order? | [Delivery retry](architecture.md#delivery-retry) |
 | What happens when a later transaction finishes first? | [Acknowledgment coordination](architecture.md#acknowledgment-coordination) |
 | When is a transaction fully delivered? | [Transaction delivery](architecture.md#transaction-delivery) |
 | What goes into the JSON value and Kafka headers? | [Kafka contract](architecture.md#kafka-contract) · [Value encoding](architecture.md#value-encoding) |

@@ -21,7 +21,7 @@ On success, stderr receives one JSON record per connector with time, level, mess
 
 Run `go test -race -count=1 ./internal/checkpoint` to exercise the [per-session progress rules](architecture.md#checkpoints-and-recovery) without services. Tests cover independent connectors, duplicate and stale updates, in-flight feedback and concurrent snapshots.
 
-Run `go test -race -count=1 ./internal/relay` for [acknowledgment coordination](architecture.md#acknowledgment-coordination). Tests cover out-of-order completion, failed rows, duplicate results, empty transactions and concurrent callbacks.
+Run `go test -race -count=1 ./internal/relay` for [acknowledgment coordination](architecture.md#acknowledgment-coordination). Tests cover out-of-order completion, failed rows, duplicate results, empty transactions and concurrent callbacks. The same command tests [delivery retry](architecture.md#delivery-retry), including resend order, permanent failures, cancellation and delay limits.
 
 ## Status feedback tests
 
@@ -126,7 +126,7 @@ Run `make e2e-check` with Docker Compose and Testcontainers. The target starts a
 
 1. Roll back a payment, commit one `OrderPaid`, update the business row, delete the outbox row and commit a final `CaptureMarker`. Read the two committed inserts from WAL and check the original payment ID.
 2. Submit the captured batches to `commerce.order.events.v1` as JSON and consume through the marker before starting any registry.
-3. Start Apicurio Registry 3.1.2, pre-register two writers and send the same batches to `commerce.order.events.v2` as Avro. An intentionally invalid payload must fail without a delivery report or fallback record. For both formats, the candidate LSN must reach each transaction's end only after its results are collected.
+3. Start Apicurio Registry 3.1.2, pre-register two writers and send the same batches to `commerce.order.events.v2` as Avro. A proxy returns HTTP 503 for the first two lookups of each writer, and delivery must recover in order without a JSON fallback. An intentionally invalid payload must fail without a delivery report or fallback record. For both formats, the candidate LSN must reach each transaction's end only after its results are collected.
 4. The [independent consumer](../tests/capture/delivery_test.go) resolves each framed schema ID and decodes the bytes with goavro. It compares IDs, event types, versions, UTC times, typed payloads, keys and headers. Each fresh single-partition topic must contain the payment at offset zero and the marker at offset one.
 5. Stream the same history again through Kafka with feedback enabled. The slot's `confirmed_flush_lsn` must reach the end of the final transaction without passing it.
 
