@@ -104,7 +104,7 @@ Cancellation interrupts network I/O. Handler failures, malformed frames and serv
 | `BEGIN` | Transaction ID, final LSN and commit timestamp. Opens a transaction. |
 | `RELATION` | Ordered column metadata for the configured table. A new definition replaces the previous one for that relation ID. |
 | `INSERT` | The matching relation ID and ordered tuple fields, including SQL nulls. Each insert is provisional until commit. |
-| `COMMIT` | Commit LSN, transaction end LSN and commit timestamp. The end LSN identifies the boundary for future checkpointing. |
+| `COMMIT` | Commit LSN, transaction end LSN and commit timestamp. The end LSN identifies the [checkpoint](#checkpoints-and-recovery) boundary. |
 
 Relation metadata survives transaction boundaries within a stream. The decoder skips unrelated tables, updates, deletes, truncations, type declarations and origin metadata. A transaction can therefore produce boundaries with no matching inserts.
 
@@ -135,7 +135,7 @@ The caller supplies two positive limits in `TransactionLimits`. `MaxRows` bounds
 
 If the next row would exceed either limit, the reader returns `ErrTransactionLimit` and discards the entire pending batch. It never splits a transaction or spills it to disk. Resolve the capacity issue before reopening the stream. With sufficient limits and retained WAL, the whole transaction can be read again.
 
-The handler owns the released batch and must honor cancellation. A handler error stops the stream. Receiving a batch does not acknowledge delivery or advance the checkpoint. The end LSN is available for future delivery tracking.
+The handler owns the released batch and must honor cancellation. A handler error stops the stream. Receiving a batch does not acknowledge delivery or advance the checkpoint. The [ACK coordinator](#acknowledgment-coordination) uses the end LSN to order transactions.
 
 ## Domain events
 
@@ -143,7 +143,7 @@ The handler owns the released batch and must honor cancellation. A handler error
 
 - Preserve the application ID and aggregate ID as strings, including leading zeros. Convert the application timestamp to UTC without substituting the database commit time.
 - Keep the JSON payload as raw bytes so nested data and large integers survive mapping. Carry optional headers separately from the event value.
-- Keep the transaction ID and end LSN on the internal batch for future delivery tracking. The event contains no WAL coordinates or source table metadata.
+- Keep the transaction ID and end LSN on the internal batch for [delivery tracking](#acknowledgment-coordination). The event contains no WAL coordinates or source table metadata.
 
 Every row must pass the [value checks](configuration.md#outbox-event-values) before the handler receives the batch. A failure stops the stream and identifies the row number and logical field without including row contents. No part of the failed batch reaches the handler. The slot stays at its confirmed position. Investigate the source event before retrying, since replay can encounter the same invalid value.
 
@@ -284,7 +284,7 @@ The [coordinator](../internal/relay/coordinator.go) is the only writer of `Candi
 
 1. Record the consumed position with `UpdateReadLSN`.
 2. Call `RegisterTransaction` in commit order with the number of rows, before submitting any of them.
-3. Pass every `DeliveryResult` to `CollectDeliveryResult`. Use the results returned by `WaitForDelivery` or the callback of `PublishBatch`.
+3. Pass every `DeliveryResult` to `ApplyDeliveryResult`. Use the results returned by `WaitForDelivery` or the callback of `PublishBatch`.
 
 With progress at 102, finishing transaction 104 while 103 is pending leaves the candidate at 102. The last missing success for 103 moves it directly to 104.
 
@@ -293,7 +293,7 @@ With progress at 102, finishing transaction 104 while 103 is pending leaves the 
 | Failed row | The row stays outstanding and blocks the prefix until a retry with the same transaction and row index succeeds. |
 | Repeated result | The first success for a row stands. A result at or below the candidate is ignored as a late duplicate. |
 | Transaction with no rows | It needs no delivery but waits for earlier transactions. The PostgreSQL reader currently omits these batches. |
-| Out-of-order registration, unread LSN, unknown transaction or invalid row | The call returns an error and leaves progress unchanged. |
+| Out-of-order registration, unread LSN, foreign connector, negative row count, unknown transaction or invalid row | The call returns an error and leaves progress unchanged. |
 
 A permanently failed row therefore holds the candidate. The coordinator does not retry it or limit the number of pending transactions.
 

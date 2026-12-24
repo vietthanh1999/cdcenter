@@ -137,7 +137,7 @@ func publishCapturedEvents(t *testing.T, ctx context.Context, connector config.C
 			t.Fatalf("candidate LSN %d advanced before results were collected", got)
 		}
 		for _, result := range results {
-			if err := coordinator.CollectDeliveryResult(result); err != nil {
+			if err := coordinator.ApplyDeliveryResult(result); err != nil {
 				t.Fatal(err)
 			}
 		}

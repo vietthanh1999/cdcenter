@@ -11,7 +11,9 @@ import (
 var (
 	ErrTransactionOrder   = errors.New("relay: transactions must be registered in commit order")
 	ErrUnknownTransaction = errors.New("relay: transaction is not registered with this coordinator")
+	ErrForeignConnector   = errors.New("relay: transaction belongs to another connector")
 	ErrInvalidRow         = errors.New("relay: row is outside the registered transaction")
+	ErrInvalidRowCount    = errors.New("relay: row count must not be negative")
 )
 
 // Coordinator advances one connector session through its contiguous prefix of
@@ -49,9 +51,9 @@ func (c *Coordinator) RegisterTransaction(ref TransactionRef, rowCount int) erro
 	defer c.mu.Unlock()
 	switch {
 	case ref.Connector != c.connector:
-		return ErrUnknownTransaction
+		return ErrForeignConnector
 	case rowCount < 0:
-		return ErrInvalidRow
+		return ErrInvalidRowCount
 	case ref.EndLSN <= c.registered:
 		return ErrTransactionOrder
 	case ref.EndLSN > c.progress.ReadProgress().ReadLSN:
@@ -62,15 +64,15 @@ func (c *Coordinator) RegisterTransaction(ref TransactionRef, rowCount int) erro
 	return c.advanceCheckpoint()
 }
 
-// CollectDeliveryResult counts the first success of each row. A failed row stays
+// ApplyDeliveryResult counts the first success of each row. A failed row stays
 // outstanding until a retry of the same row succeeds. Results at or below the
 // checkpoint are late duplicates and have no effect.
-func (c *Coordinator) CollectDeliveryResult(result DeliveryResult) error {
+func (c *Coordinator) ApplyDeliveryResult(result DeliveryResult) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	ref := result.Transaction
 	if ref.Connector != c.connector {
-		return ErrUnknownTransaction
+		return ErrForeignConnector
 	}
 	if ref.EndLSN <= c.progress.ReadProgress().CandidateLSN {
 		return nil
