@@ -37,13 +37,13 @@ Tắt êm và phản hồi lần cuối thuộc [#30](https://github.com/viettha
 
 ## 7. Tiêu chí nghiệm thu
 
-- [ ] Sau khi bị máy chủ ngắt, luồng đọc tiếp từ vị trí đã xác nhận, nhận lại sự kiện chưa xác nhận và sự kiện ghi trong lúc gián đoạn.
-- [ ] Xác nhận muộn của phiên cũ không đổi tiến độ của phiên mới.
-- [ ] Slot bị xóa trong lúc gián đoạn làm hàm dừng với `ErrSlotMissing` và không tạo slot mới. Publication thiếu làm hàm dừng với `ErrPublicationMissing` và không tạo publication mới.
-- [ ] Slot đang bị consumer khác giữ được thử lại cho đến khi được nhả. Slot bị đẩy vượt tiến độ an toàn làm hàm dừng.
-- [ ] Sai mật khẩu, lỗi handler và dữ liệu sai không được thử lại.
-- [ ] Máy chủ không truy cập được gây thử lại với thời gian chờ tăng dần cho đến khi bị hủy. Lỗi không lộ DSN.
-- [ ] Kết nối im lặng quá hạn được xem là đã mất. Handler chậm không bị tính là im lặng.
+- [x] Sau khi bị máy chủ ngắt, luồng đọc tiếp từ vị trí đã xác nhận, nhận lại sự kiện chưa xác nhận và sự kiện ghi trong lúc gián đoạn.
+- [x] Xác nhận muộn của phiên cũ không đổi tiến độ của phiên mới.
+- [x] Slot bị xóa trong lúc gián đoạn làm hàm dừng với `ErrSlotMissing` và không tạo slot mới. Publication thiếu làm hàm dừng với `ErrPublicationMissing` và không tạo publication mới.
+- [x] Slot đang bị consumer khác giữ được thử lại cho đến khi được nhả. Slot bị đẩy vượt tiến độ an toàn làm hàm dừng.
+- [x] Sai mật khẩu, lỗi handler và dữ liệu sai không được thử lại.
+- [x] Máy chủ không truy cập được gây thử lại với thời gian chờ tăng dần cho đến khi bị hủy. Lỗi không lộ DSN.
+- [x] Kết nối im lặng quá hạn được xem là đã mất. Handler chậm không bị tính là im lặng.
 
 ## 8. Chiến lược kiểm thử
 
@@ -52,3 +52,5 @@ Năm tiêu chí đầu chạy trên PostgreSQL thật qua `make postgres-check`,
 ## 9. Rủi ro và khả năng tương thích
 
 Sự kiện đã giao nhưng chưa kịp báo sẽ đến lại sau khi kết nối, đúng với hợp đồng ít nhất một lần. Slot bị consumer khác giữ lâu dài sẽ được thử lại mãi, nên người vận hành cần theo dõi `OnRetry`. Giới hạn 60 giây có thể ngắt nhầm một máy chủ quá tải, khi đó luồng chỉ đọc lại từ vị trí an toàn. Các hàm đọc hiện có giữ nguyên chữ ký.
+
+Khi tắt bình thường, PostgreSQL chờ bên đọc xác nhận hết WAL đã gửi. Thử với `docker compose restart -t 20` cho thấy máy chủ mất hơn 20 giây và bị buộc dừng khi còn sự kiện chưa giao, hoặc khi slot nhàn rỗi mà bảng khác có ghi. Nếu slot đã theo kịp, việc này mất dưới một giây. Sau cả ba lần thử, luồng đều đọc tiếp đúng vị trí. Trường hợp slot nhàn rỗi thuộc [#95](https://github.com/vietthanh1999/cdconnector/issues/95). Tài liệu khuyên dừng connector trước khi bảo trì PostgreSQL.

@@ -67,9 +67,9 @@ func formatConnectionError(ctx context.Context, session string, cause error) err
 	}
 	var pgErr *pgconn.PgError
 	if errors.As(cause, &pgErr) {
-		return fmt.Errorf("postgres: %s connection failed (SQLSTATE %s)", session, pgErr.Code)
+		return formatConnectionLoss(fmt.Errorf("postgres: %s connection failed (SQLSTATE %s)", session, pgErr.Code), cause)
 	}
-	return fmt.Errorf("postgres: %s connection failed", session)
+	return formatConnectionLoss(fmt.Errorf("postgres: %s connection failed", session), cause)
 }
 
 // CloseSessions attempts both closes even if the first fails. Repeated calls are safe.

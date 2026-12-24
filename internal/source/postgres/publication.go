@@ -13,17 +13,14 @@ import (
 // EnsurePublication creates a missing insert-only publication or checks an
 // existing one. It never alters or drops a publication owned by an operator.
 func (c *Connections) EnsurePublication(ctx context.Context, name, table string) error {
-	schema, relation, ok := strings.Cut(table, ".")
-	if !ok || strings.Contains(relation, ".") || !isValidName(schema) || !isValidName(relation) {
-		return errors.New("postgres: expected a schema-qualified outbox table")
-	}
-	if !isValidName(name) {
-		return errors.New("postgres: invalid publication name")
+	schema, relation, err := parsePublicationTarget(name, table)
+	if err != nil {
+		return err
 	}
 
 	// Verify newly created scope before commit so an unsupported table (such
 	// as a partitioned parent) cannot leave a broader publication behind.
-	err := pgx.BeginFunc(ctx, c.sql, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, c.sql, func(tx pgx.Tx) error {
 		err := checkPublication(ctx, tx, name, schema, relation)
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
@@ -36,6 +33,40 @@ func (c *Connections) EnsurePublication(ctx context.Context, name, table string)
 		}
 		return checkPublication(ctx, tx, name, schema, relation)
 	})
+	return formatPublicationError(ctx, err)
+}
+
+// ErrPublicationMissing signals that recovery needs an operator. Events written
+// without the publication cannot be decoded from the existing slot.
+var ErrPublicationMissing = errors.New("postgres: publication missing, restore it before resuming")
+
+// ValidatePublication checks an existing publication and never creates one.
+func (c *Connections) ValidatePublication(ctx context.Context, name, table string) error {
+	schema, relation, err := parsePublicationTarget(name, table)
+	if err != nil {
+		return err
+	}
+	err = pgx.BeginFunc(ctx, c.sql, func(tx pgx.Tx) error {
+		return checkPublication(ctx, tx, name, schema, relation)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrPublicationMissing
+	}
+	return formatPublicationError(ctx, err)
+}
+
+func parsePublicationTarget(name, table string) (schema, relation string, err error) {
+	schema, relation, ok := strings.Cut(table, ".")
+	if !ok || strings.Contains(relation, ".") || !isValidName(schema) || !isValidName(relation) {
+		return "", "", errors.New("postgres: expected a schema-qualified outbox table")
+	}
+	if !isValidName(name) {
+		return "", "", errors.New("postgres: invalid publication name")
+	}
+	return schema, relation, nil
+}
+
+func formatPublicationError(ctx context.Context, err error) error {
 	if err == nil || errors.Is(err, errIncompatiblePublication) {
 		return err
 	}
@@ -50,9 +81,9 @@ func (c *Connections) EnsurePublication(ctx context.Context, name, table string)
 		case "42P01", "3F000":
 			return errors.New("postgres: outbox table or schema does not exist")
 		}
-		return fmt.Errorf("postgres: publication setup failed (SQLSTATE %s)", dbErr.Code)
+		return formatConnectionLoss(fmt.Errorf("postgres: publication check failed (SQLSTATE %s)", dbErr.Code), err)
 	}
-	return errors.New("postgres: publication setup failed")
+	return formatConnectionLoss(errors.New("postgres: publication check failed"), err)
 }
 
 // PostgreSQL truncates identifiers longer than 63 bytes in standard builds.
