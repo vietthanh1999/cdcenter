@@ -36,6 +36,8 @@
 
 **Status feedback** — A message that reports the candidate LSN to PostgreSQL, sent periodically or in reply to a keepalive.
 
+**Retry policy** — The limits on the wait between attempts to deliver a transaction after a transient failure.
+
 **Replay** — Redelivery of a previously recorded event with its original identity.
 
 **Retention window** — The period for which historical events remain available for replay.

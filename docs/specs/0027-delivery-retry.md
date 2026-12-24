@@ -35,13 +35,13 @@ Giao dịch có ba dòng A1, B1, A2, trong đó A và B là hai aggregate. A1 l�
 
 ## 7. Tiêu chí nghiệm thu
 
-- [ ] Sau nhiều lỗi tạm thời, mọi dòng được giao và checkpoint tăng đúng một lần đến cuối giao dịch.
-- [ ] Lỗi vĩnh viễn, kể cả khi đi cùng lỗi tạm thời, dừng việc thử lại và giữ nguyên checkpoint.
-- [ ] Hủy trong lúc chờ hoặc trong lúc giao dừng việc thử lại và giữ nguyên checkpoint.
-- [ ] Lần gửi lại bắt đầu từ dòng lỗi của từng aggregate, giữ thứ tự và không gửi lại aggregate đã xong.
-- [ ] Thời gian chờ tăng dần, có ngẫu nhiên và không vượt trần.
-- [ ] Hết thời gian giao và registry gián đoạn được coi là tạm thời. Lỗi quyền, thiếu schema, bản ghi quá lớn và lỗi lạ được coi là vĩnh viễn.
-- [ ] Với Kafka và registry thật, registry gián đoạn rồi phục hồi vẫn cho đủ sự kiện Avro đúng thứ tự.
+- [x] Sau nhiều lỗi tạm thời, mọi dòng được giao và checkpoint tăng đúng một lần đến cuối giao dịch.
+- [x] Lỗi vĩnh viễn, kể cả khi đi cùng lỗi tạm thời, dừng việc thử lại và giữ nguyên checkpoint.
+- [x] Hủy trong lúc chờ hoặc trong lúc giao dừng việc thử lại và giữ nguyên checkpoint.
+- [x] Lần gửi lại bắt đầu từ dòng lỗi của từng aggregate, giữ thứ tự và không gửi lại aggregate đã xong.
+- [x] Thời gian chờ tăng dần, có ngẫu nhiên và không vượt trần.
+- [x] Hết thời gian giao và registry gián đoạn được coi là tạm thời. Lỗi quyền, thiếu schema, bản ghi quá lớn và lỗi lạ được coi là vĩnh viễn.
+- [x] Với Kafka và registry thật, registry gián đoạn rồi phục hồi vẫn cho đủ sự kiện Avro đúng thứ tự.
 
 ## 8. Chiến lược kiểm thử
 

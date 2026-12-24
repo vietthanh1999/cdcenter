@@ -10,8 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"reflect"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -55,6 +60,7 @@ func TestOutboxDelivery(t *testing.T) {
 			Topic: topic, EventType: kind, EventVersion: 1, Subject: subject, Revision: 1,
 		})
 	}
+	connector.Serialization.SchemaRegistry.URL = startFlakyRegistry(t, endpoint)
 	avroEvents := checkTopicDelivery(t, connector, batches, topic)
 	if !reflect.DeepEqual(jsonEvents, avroEvents) {
 		t.Fatalf("wire contracts differ: JSON %+v Avro %+v", jsonEvents, avroEvents)
@@ -99,11 +105,7 @@ func checkSlotFeedback(t *testing.T, connector config.Connector, want pglogrepl.
 				if err := coordinator.RegisterTransaction(ref, len(batch.Events)); err != nil {
 					return err
 				}
-				attempt, err := relay.SubmitTransaction(ctx, producer, ref, batch.Events)
-				if err != nil {
-					return err
-				}
-				results, err := attempt.WaitForDelivery(ctx)
+				results, err := relay.DeliverTransaction(ctx, producer, ref, batch.Events, relay.BuildRetryPolicy())
 				if err != nil {
 					return err
 				}
@@ -183,6 +185,13 @@ func publishCapturedEvents(t *testing.T, ctx context.Context, connector config.C
 	defer producer.CloseSink(ctx)
 	progress := checkpoint.StartSession(0)
 	coordinator := relay.StartCoordinator(connector.Name, progress)
+	retries := 0
+	policy := relay.RetryPolicy{InitialDelay: 5 * time.Millisecond, MaxDelay: 20 * time.Millisecond, OnRetry: func(cause error, _ time.Duration) {
+		retries++
+		if !errors.Is(cause, relay.ErrTransient) {
+			t.Errorf("retried a permanent failure: %v", cause)
+		}
+	}}
 	for i, batch := range batches {
 		ref := relay.TransactionRef{Connector: connector.Name, XID: batch.XID, EndLSN: uint64(batch.EndLSN)}
 		if err := progress.UpdateReadLSN(ref.EndLSN); err != nil {
@@ -195,19 +204,12 @@ func publishCapturedEvents(t *testing.T, ctx context.Context, connector config.C
 		if i == 0 && connector.Serialization.Format == "avro" {
 			invalid := batch.Events[0]
 			invalid.Payload = []byte(`{"order_id":"wrong-type"}`)
-			rejected, err := relay.SubmitTransaction(ctx, producer, ref, []outbox.Event{invalid})
-			if err == nil {
-				t.Fatal("invalid Avro accepted")
-			}
-			if results, err := rejected.WaitForDelivery(ctx); err == nil || len(results) > 0 {
-				t.Fatal("invalid Avro produced a delivery report")
+			// The registry recovers during this call, then the payload fails for good.
+			if results, err := relay.DeliverTransaction(ctx, producer, ref, []outbox.Event{invalid}, policy); err == nil || errors.Is(err, relay.ErrTransient) || results != nil {
+				t.Fatalf("invalid Avro: %v, %v", results, err)
 			}
 		}
-		attempt, err := relay.SubmitTransaction(ctx, producer, ref, batch.Events)
-		if err != nil {
-			t.Fatal(err)
-		}
-		results, err := attempt.WaitForDelivery(ctx)
+		results, err := relay.DeliverTransaction(ctx, producer, ref, batch.Events, policy)
 		if err != nil || len(results) != 1 || results[0].Transaction != ref || results[0].EventID != batch.Events[0].ID {
 			t.Fatalf("delivery: %v, %v", results, err)
 		}
@@ -222,6 +224,13 @@ func publishCapturedEvents(t *testing.T, ctx context.Context, connector config.C
 		if got := progress.ReadProgress().CandidateLSN; got != ref.EndLSN {
 			t.Fatalf("candidate LSN = %d, want %d", got, ref.EndLSN)
 		}
+	}
+	want := 0
+	if connector.Serialization.Format == "avro" {
+		want = registryOutage * len(batches) // Each batch resolves a different writer.
+	}
+	if retries != want {
+		t.Fatalf("retried %d times, want %d", retries, want)
 	}
 	if err := producer.CloseSink(ctx); err != nil {
 		t.Fatal(err)
@@ -269,6 +278,35 @@ func consumeTopicEvents(t *testing.T, ctx context.Context, consumer *kgo.Client,
 		}
 	}
 	return decoded
+}
+
+// registryOutage counts the failed lookups before each writer becomes available.
+const registryOutage = 2
+
+func startFlakyRegistry(t *testing.T, endpoint string) string {
+	t.Helper()
+	target, err := url.Parse(endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: target.Scheme, Host: target.Host})
+	var mu sync.Mutex
+	failures := make(map[string]int)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		unavailable := strings.Contains(r.URL.Path, "/versions/") && failures[r.URL.Path] < registryOutage
+		if unavailable {
+			failures[r.URL.Path]++
+		}
+		mu.Unlock()
+		if unavailable {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	return server.URL + target.Path
 }
 
 const registryPath = "/apis/ccompat/v7"
