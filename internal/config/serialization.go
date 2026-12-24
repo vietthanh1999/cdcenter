@@ -3,10 +3,10 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/vietthanh1999/cdconnector/internal/routing"
-	"github.com/vietthanh1999/cdconnector/internal/schemaregistry"
 )
 
 const DefaultFormat = "json"
@@ -15,6 +15,15 @@ type EventRoute struct {
 	Topic        string
 	EventType    string
 	EventVersion int64
+}
+
+// ValidateRegistryEndpoint checks the URL locally without echoing credentials.
+func ValidateRegistryEndpoint(endpoint string) error {
+	u, err := url.Parse(endpoint)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
+		return errors.New("serialization.schema_registry.url: expected an HTTP(S) base URL")
+	}
+	return nil
 }
 
 // ValidateFormat checks only local settings. Registry lookups happen on delivery.
@@ -29,7 +38,7 @@ func (s Serialization) ValidateFormat() error {
 	default:
 		return errors.New("serialization.format: expected json or avro")
 	}
-	if err := schemaregistry.ValidateEndpoint(s.SchemaRegistry.URL); err != nil {
+	if err := ValidateRegistryEndpoint(s.SchemaRegistry.URL); err != nil {
 		return err
 	}
 	if s.SchemaRegistry.AutoRegister {

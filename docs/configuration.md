@@ -1,6 +1,6 @@
 # Connector configuration
 
-The CLI accepts one YAML mapping. Start with the [tested example](../configs/example.yaml) and [run the checker](development.md#validate-a-connector). Paths below are relative to each entry in `connectors`, except for the root fields `connectors` and `metrics.*`. Each required outbox mapping must name a distinct column. Configuring delivery options does not start a producer.
+The CLI accepts one YAML mapping. Unknown fields at any level fail loading. For example, a misspelled `serialization.formta` causes an error. Remove unused fields or correct the spelling before upgrading. Start with the [tested example](../configs/example.yaml) and [run the checker](development.md#validate-a-connector). Paths below are relative to each entry in `connectors`, except for the root fields `connectors` and `metrics.*`. Each required outbox mapping must name a distinct column. Configuring delivery options does not start a producer.
 
 The [JSON encoder](architecture.md#value-encoding) needs no registry or network access. Existing connectors can omit the entire `serialization` block. The CLI validates [Avro settings](#avro-writers) offline. Only the running adapter looks up writer schemas.
 
@@ -97,6 +97,8 @@ Set `sink.partition_key` to the logical field `aggregate_id`, even when the sour
 The producer preserves case, leading zeros, Unicode spelling and surrounding whitespace. A missing, blank or invalid UTF-8 ID rejects the event before encoding or publication. The event ID is never a fallback key. Keep the partitioner and partition count stable to preserve the partition assignment for a given key within a topic.
 
 ## Avro writers
+
+Every JSON object reaching the Avro encoder must have unique field names after decoding escapes. A duplicate in a nested object also rejects the record. Enforce uniqueness at the application boundary when using PostgreSQL `jsonb`, which can discard earlier values before capture.
 
 Pre-register [OrderPaid](../examples/avro/order-paid.avsc) with a Confluent-compatible registry. For a fresh subject, define `SCHEMA_REGISTRY_URL` as the API base URL and run the following from the repository root with curl and jq.
 

@@ -49,8 +49,8 @@ func buildAvroEncoder(settings config.Serialization) (Encoder, error) {
 func encodeAvroEvent(writer schemaregistry.Writer, event outbox.Event) ([]byte, error) {
 	decoder := json.NewDecoder(bytes.NewReader(event.Payload))
 	decoder.UseNumber()
-	var payload any
-	if err := decoder.Decode(&payload); err != nil {
+	payload, err := decodePayloadValue(decoder)
+	if err != nil {
 		return nil, errIncompatible
 	}
 	fields := map[string]any{
@@ -111,30 +111,35 @@ func mapAvroValue(schema avro.Schema, value any) (any, error) {
 		if s.Logical() != nil {
 			return nil, errIncompatible
 		}
-		switch v := value.(type) {
-		case string:
-			if s.Type() == avro.String {
-				return v, nil
-			}
-		case bool:
-			if s.Type() == avro.Boolean {
-				return v, nil
-			}
-		case int64:
-			if s.Type() == avro.Long {
-				return v, nil
-			}
-		case json.Number:
-			n, err := v.Int64()
-			if err != nil {
-				return nil, errIncompatible
-			}
-			if s.Type() == avro.Long {
-				return n, nil
-			}
-			if s.Type() == avro.Int && n >= math.MinInt32 && n <= math.MaxInt32 {
-				return int32(n), nil
-			}
+		return convertPrimitiveValue(s.Type(), value)
+	}
+	return nil, errIncompatible
+}
+
+func convertPrimitiveValue(kind avro.Type, value any) (any, error) {
+	switch v := value.(type) {
+	case string:
+		if kind == avro.String {
+			return v, nil
+		}
+	case bool:
+		if kind == avro.Boolean {
+			return v, nil
+		}
+	case int64:
+		if kind == avro.Long {
+			return v, nil
+		}
+	case json.Number:
+		n, err := v.Int64()
+		if err != nil {
+			return nil, errIncompatible
+		}
+		if kind == avro.Long {
+			return n, nil
+		}
+		if kind == avro.Int && n >= math.MinInt32 && n <= math.MaxInt32 {
+			return int32(n), nil
 		}
 	}
 	return nil, errIncompatible

@@ -23,8 +23,12 @@ fmt-check:
 vet:
 	go vet ./...
 
-lint:
-	go test -count=1 ./tests/naming
+.PHONY: spec-check
+spec-check:
+	go test -count=1 ./tests/specs
+
+lint: spec-check
+	go test -count=1 ./tests/naming ./tests/architecture
 	go run honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) ./...
 
 modules:

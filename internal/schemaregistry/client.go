@@ -17,6 +17,8 @@ import (
 
 	"github.com/hamba/avro/v2"
 	"golang.org/x/sync/singleflight"
+
+	"github.com/vietthanh1999/cdconnector/internal/config"
 )
 
 var (
@@ -48,16 +50,8 @@ type Client struct {
 
 const cacheLimit = 128
 
-func ValidateEndpoint(endpoint string) error {
-	u, err := url.Parse(endpoint)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
-		return errors.New("serialization.schema_registry.url: expected an HTTP(S) base URL")
-	}
-	return nil
-}
-
 func OpenRegistry(endpoint string) (*Client, error) {
-	if err := ValidateEndpoint(endpoint); err != nil {
+	if err := config.ValidateRegistryEndpoint(endpoint); err != nil {
 		return nil, err
 	}
 	return &Client{

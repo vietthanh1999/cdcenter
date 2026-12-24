@@ -19,10 +19,10 @@ Trường YAML lạ ở mọi cấp gây lỗi mà không tiết lộ giá trị
 
 ## Tiêu chí nghiệm thu
 
-- [ ] PR thiếu đặc tả, thêm đặc tả muộn hoặc gộp đặc tả đầu tiên với mã bị từ chối.
-- [ ] Lint phát hiện sai ranh giới thư viện và phụ thuộc HTTP gián tiếp trong cấu hình.
-- [ ] Các trường viết sai và tên JSON trùng, kể cả tên có ký tự thoát, có kiểm thử hồi quy.
-- [ ] Tài liệu, skill và lệnh kiểm tra thống nhất về quy trình và hành vi mới.
+- [x] PR thiếu đặc tả, thêm đặc tả muộn hoặc gộp đặc tả đầu tiên với mã bị từ chối.
+- [x] Lint phát hiện sai ranh giới thư viện và phụ thuộc HTTP gián tiếp trong cấu hình.
+- [x] Các trường viết sai và tên JSON trùng, kể cả tên có ký tự thoát, có kiểm thử hồi quy.
+- [x] Tài liệu, skill và lệnh kiểm tra thống nhất về quy trình và hành vi mới.
 
 ## Kế hoạch kiểm thử
 

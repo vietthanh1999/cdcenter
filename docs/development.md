@@ -17,6 +17,12 @@ Configuration validated. Connectors: 1. Streaming is not available yet.
 
 On success, stderr receives one JSON record per connector with time, level, message, component and connector name. An invalid configuration exits with status 1. No connector is reported as validated until all checks pass.
 
+## Project lint
+
+Run `make spec-check` to validate every Vietnamese task spec. Run `SPEC_BASE=origin/main make spec-check` to include commit order. For stacked branches, use the actual PR target in place of `origin/main`. The PR lint step supplies both commit IDs. Branch pushes check content only.
+
+The [architecture tests](../tests/architecture/architecture_test.go) inspect production dependencies for the active Go build. Cobra belongs in the CLI, pgx and pglogrepl in the PostgreSQL source, franz-go in the Kafka sink, and Hamba Avro in encoding or the registry client. Configuration, routing, outbox and relay must stay independent of HTTP, Cobra, Avro, the registry and concrete source or sink adapters, including indirect dependencies. Integration tests may import drivers directly.
+
 ## Continuous integration
 
 The [CI workflow](../.github/workflows/ci.yml) runs on branch pushes and pull requests. Reproduce the Go job with `make check` and the PostgreSQL job with `make postgres-check` followed by `make capture-check` from the repository root. Run `make e2e-check` followed by `make kafka-check` for the Kafka job. CI uses Go `1.24.6` from [.go-version](../.go-version) and Staticcheck `v0.6.1` from the [Makefile](../Makefile). The first lint run downloads the pinned tool into the Go module cache. No global linter installation is required.
@@ -26,7 +32,7 @@ The [CI workflow](../.github/workflows/ci.yml) runs on branch pushes and pull re
 | Formatting | `make fmt-check` |
 | Module consistency | `make modules` |
 | Go vet | `make vet` |
-| Naming and Staticcheck | `make lint` |
+| Project lint and Staticcheck | `make lint` |
 | Tests | `make test` |
 | Build CLI | `make build` |
 
@@ -38,7 +44,7 @@ The [documentation workflow](../.github/workflows/docs.yml) also runs `make docs
 | --- | --- |
 | `make check` | Run the six Go job steps, including the documentation tests. |
 | `make codegraph` | Build or refresh the optional local code index and show its status. |
-| `make lint` | Check [Go function names](../CONTRIBUTING.md#go-function-names) and run Staticcheck. |
+| `make lint` | Check [Go function names](../CONTRIBUTING.md#go-function-names), [specs](spec-first.md), production imports and Staticcheck results. |
 | `make fmt` | Format Go sources. |
 | `make race` | Run the Go race detector. |
 | `make docs-check` | Run documentation tests without cached results. |

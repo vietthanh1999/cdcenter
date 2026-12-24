@@ -2,7 +2,10 @@
 
 ## CDConnector conventions
 
-[go-function-naming](skills/go-function-naming/SKILL.md) guides Go naming and renames. The [contribution guide](../CONTRIBUTING.md#go-function-names) defines the rule enforced in CI.
+- [spec-first](skills/spec-first/SKILL.md) starts every task with a Vietnamese specification and a separate first commit.
+- [cdconnector-architecture](skills/cdconnector-architecture/SKILL.md) guides dependency changes and offline validation.
+- [outbox-delivery](skills/outbox-delivery/SKILL.md) covers transaction boundaries, encoding and acknowledgments.
+- [go-function-naming](skills/go-function-naming/SKILL.md) guides Go naming and renames. The [contribution guide](../CONTRIBUTING.md#go-function-names) defines the rule enforced in CI.
 
 ## Upstream skills
 
