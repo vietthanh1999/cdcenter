@@ -17,6 +17,6 @@ The three upstream commands are user-invoked. Apply their guidance locally. Publ
 
 ## Implement and verify
 
-Run `make spec-check`, inspect staged paths and commit only the new spec first. Revise it before implementing scope changes. Follow the [implement](../implement/SKILL.md) approach with [TDD](../tdd/SKILL.md) at the chosen boundary. Run focused checks after each change. Update current guides and examples.
+Run `make spec-check`, inspect staged paths and commit only the new spec first. Revise it before implementing scope changes. Follow the [implement](../implement/SKILL.md) approach with [TDD](../tdd/SKILL.md) at the chosen boundary. Run focused checks after each change. Update current guides and examples and link the spec in the [task index](../../../docs/specifications.md).
 
 Run `make check`, relevant integration checks and `SPEC_BASE=<target-ref> make spec-check`. Review the complete diff against both the spec and [coding standards](../../../CONTRIBUTING.md). Record evidence for each criterion. Mark only verified items complete. Write all commit messages in English, including the initial spec commit. Preserve the first commit through review.

@@ -26,8 +26,8 @@ Không viết lại lịch sử commit, thay đổi mã chạy, đóng issue hay
 
 ## 7. Tiêu chí nghiệm thu
 
-- [ ] Có đủ 25 bản hồi cứu riêng, không trùng mã issue và có liên kết tra cứu.
-- [ ] Tất cả đặc tả qua kiểm tra cấu trúc và liên kết. Phạm vi kiểm thử được mô tả đúng với bằng chứng.
+- [x] Có đủ 25 bản hồi cứu riêng, không trùng mã issue và có liên kết tra cứu.
+- [x] Tất cả đặc tả qua kiểm tra cấu trúc và liên kết. Phạm vi kiểm thử được mô tả đúng với bằng chứng.
 
 ## 8. Chiến lược kiểm thử
 
