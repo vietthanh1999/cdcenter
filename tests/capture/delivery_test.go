@@ -21,6 +21,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/kmsg"
 
+	"github.com/vietthanh1999/cdconnector/internal/checkpoint"
 	"github.com/vietthanh1999/cdconnector/internal/config"
 	"github.com/vietthanh1999/cdconnector/internal/outbox"
 	"github.com/vietthanh1999/cdconnector/internal/relay"
@@ -102,8 +103,17 @@ func publishCapturedEvents(t *testing.T, ctx context.Context, connector config.C
 		t.Fatal(err)
 	}
 	defer producer.CloseSink(ctx)
+	progress := checkpoint.StartSession(0)
+	coordinator := relay.StartCoordinator(connector.Name, progress)
 	for i, batch := range batches {
 		ref := relay.TransactionRef{Connector: connector.Name, XID: batch.XID, EndLSN: uint64(batch.EndLSN)}
+		if err := progress.UpdateReadLSN(ref.EndLSN); err != nil {
+			t.Fatal(err)
+		}
+		if err := coordinator.RegisterTransaction(ref, len(batch.Events)); err != nil {
+			t.Fatal(err)
+		}
+		before := progress.ReadProgress().CandidateLSN
 		if i == 0 && connector.Serialization.Format == "avro" {
 			invalid := batch.Events[0]
 			invalid.Payload = []byte(`{"order_id":"wrong-type"}`)
@@ -122,6 +132,17 @@ func publishCapturedEvents(t *testing.T, ctx context.Context, connector config.C
 		results, err := attempt.WaitForDelivery(ctx)
 		if err != nil || len(results) != 1 || results[0].Transaction != ref || results[0].EventID != batch.Events[0].ID {
 			t.Fatalf("delivery: %v, %v", results, err)
+		}
+		if got := progress.ReadProgress().CandidateLSN; got != before || got >= ref.EndLSN {
+			t.Fatalf("candidate LSN %d advanced before results were collected", got)
+		}
+		for _, result := range results {
+			if err := coordinator.CollectDeliveryResult(result); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := progress.ReadProgress().CandidateLSN; got != ref.EndLSN {
+			t.Fatalf("candidate LSN = %d, want %d", got, ref.EndLSN)
 		}
 	}
 	if err := producer.CloseSink(ctx); err != nil {

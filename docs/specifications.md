@@ -53,6 +53,7 @@ The following 25 entries describe the implementation at [ab78dc3](https://github
 
 ## Spec-first work
 
+- [#25 · Điều phối ACK theo chuỗi giao dịch liên tục](specs/0025-transaction-ack.md)
 - [Khắc phục tám vấn đề trong cấu hình, luồng sự kiện và lint](specs/review-findings.md)
 - [#24 · Quản lý checkpoint LSN riêng cho từng connector](specs/0024-lsn-checkpoint-manager.md)
 - [Kiểm soát chất lượng mã và quy trình viết đặc tả](specs/project-guardrails.md)

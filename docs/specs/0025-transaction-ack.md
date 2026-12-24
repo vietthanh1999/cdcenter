@@ -17,10 +17,10 @@ Mỗi phiên connector có một bộ điều phối. Người gọi đăng ký 
 
 Từ mốc 102, đăng ký 103 có hai dòng và 104 có một dòng. Khi 104 xong trước, mốc an toàn vẫn là 102. Khi dòng cuối của 103 được xác nhận, mốc tăng thẳng lên 104.
 
-- Kết quả trùng của một dòng không thay thế được dòng khác còn thiếu. Kết quả trùng đến sau khi giao dịch đã hoàn tất được bỏ qua.
+- Kết quả trùng của một dòng không thay thế được dòng khác còn thiếu. Kết quả có LSN không vượt mốc an toàn được xem là trùng đến trễ và bị bỏ qua, vì trạng thái theo dòng đã được giải phóng.
 - Kết quả lỗi giữ dòng ở trạng thái chưa giao. Lần gửi lại thành công của đúng dòng đó mới gỡ chặn. Lỗi đến sau một lần thành công không đảo ngược kết quả.
 - Giao dịch không có dòng nào cần gửi được xem là hoàn tất khi đăng ký, nhưng vẫn phải chờ các giao dịch đứng trước.
-- Đăng ký sai thứ tự, trùng LSN, vượt vị trí đã đọc hoặc thuộc connector khác bị từ chối. Kết quả của giao dịch chưa đăng ký hoặc có chỉ số dòng không hợp lệ trả về lỗi. Các trường hợp này không đổi tiến độ.
+- Đăng ký sai thứ tự, trùng LSN, vượt vị trí đã đọc hoặc thuộc connector khác bị từ chối. Kết quả phía trên mốc an toàn mà giao dịch chưa đăng ký hoặc có chỉ số dòng không hợp lệ trả về lỗi. Các trường hợp này không đổi tiến độ.
 
 ## 5. Quyết định thiết kế và kiến trúc
 
@@ -32,13 +32,13 @@ Gửi phản hồi cho PostgreSQL thuộc [#26](https://github.com/vietthanh1999
 
 ## 7. Tiêu chí nghiệm thu
 
-- [ ] Khi 104 hoàn tất trước 103, mốc an toàn giữ ở 102.
-- [ ] Khi dòng cuối còn thiếu của 103 được xác nhận, mốc tăng lên 104. Dòng lỗi chặn mốc cho đến khi được giao thành công.
-- [ ] Kết quả trùng không làm giao dịch hoàn tất sớm và không gây lỗi sau khi giao dịch đã xong.
-- [ ] Giao dịch rỗng tăng mốc khi đứng đầu chuỗi và chờ khi phía trước còn giao dịch dở dang.
-- [ ] Đăng ký hoặc kết quả không hợp lệ trả về lỗi và giữ nguyên tiến độ.
-- [ ] Callback đồng thời cho nhiều giao dịch kết thúc ở đúng LSN cuối và không gây data race.
-- [ ] Với PostgreSQL và Kafka thật, mốc an toàn đạt đúng LSN kết thúc của từng giao dịch sau khi giao xong, ở cả JSON và Avro.
+- [x] Khi 104 hoàn tất trước 103, mốc an toàn giữ ở 102.
+- [x] Khi dòng cuối còn thiếu của 103 được xác nhận, mốc tăng lên 104. Dòng lỗi chặn mốc cho đến khi được giao thành công.
+- [x] Kết quả trùng không làm giao dịch hoàn tất sớm và không gây lỗi sau khi giao dịch đã xong.
+- [x] Giao dịch rỗng tăng mốc khi đứng đầu chuỗi và chờ khi phía trước còn giao dịch dở dang.
+- [x] Đăng ký hoặc kết quả không hợp lệ trả về lỗi và giữ nguyên tiến độ.
+- [x] Callback đồng thời cho nhiều giao dịch kết thúc ở đúng LSN cuối và không gây data race.
+- [x] Với PostgreSQL và Kafka thật, mốc an toàn đạt đúng LSN kết thúc của từng giao dịch sau khi giao xong, ở cả JSON và Avro.
 
 ## 8. Chiến lược kiểm thử
 

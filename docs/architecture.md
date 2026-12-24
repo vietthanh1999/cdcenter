@@ -1,6 +1,6 @@
 # CDConnector architecture
 
-**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract) and [tracks transaction delivery](#transaction-delivery). The [Kafka producer](#kafka-producer) routes events by aggregate type and keys them by aggregate ID. The producer supports JSON by default and Avro with an external registry. The [checkpoint manager](#checkpoints-and-recovery) tracks progress in memory. Coordinating acknowledgments and sending feedback remain on the [roadmap](../ROADMAP.md).
+**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract) and [tracks transaction delivery](#transaction-delivery). The [Kafka producer](#kafka-producer) routes events by aggregate type and keys them by aggregate ID. The producer supports JSON by default and Avro with an external registry. The [checkpoint manager](#checkpoints-and-recovery) tracks progress in memory. The [ACK coordinator](#acknowledgment-coordination) advances it through fully delivered transactions. Sending feedback remains on the [roadmap](../ROADMAP.md).
 
 ## Responsibilities
 
@@ -24,7 +24,7 @@ The current executable validates configuration and exits. The entry point constr
 | [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput, maps columns and buffers rows until commit |
 | [internal/outbox](../internal/outbox) | Defines the application event, validates the envelope and parses optional headers |
 | [internal/checkpoint](../internal/checkpoint) | Tracks read, candidate and reported LSNs for one connector session |
-| [internal/relay](../internal/relay) | Defines the sink interface, submits committed batches and tracks per-record and transaction outcomes |
+| [internal/relay](../internal/relay) | Defines the sink interface, submits committed batches, tracks per-record and transaction outcomes and advances the candidate LSN in commit order |
 | [internal/encoding](../internal/encoding) | Selects the value encoder and serializes the event envelope as JSON or framed Avro |
 | [internal/schemaregistry](../internal/schemaregistry) | Fetches pinned Avro writers and caches them per connector |
 | [internal/routing](../internal/routing) | Parses topic templates and resolves Kafka topic names and record keys from logical aggregate fields |
@@ -41,7 +41,7 @@ The current executable validates configuration and exits. The entry point constr
 
 ### Relay integration
 
-Connector lifecycle, bounded queues, ordering, retries and shutdown coordination are planned for the relay. The relay defines the interfaces it consumes. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. The planned ACK coordinator will establish the contiguous delivery prefix before updating the checkpoint manager.
+Connector lifecycle, bounded queues, ordering, retries and shutdown coordination are planned for the relay. The relay defines the interfaces it consumes. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. The [ACK coordinator](#acknowledgment-coordination) establishes the contiguous delivery prefix before updating the checkpoint manager.
 
 ## PostgreSQL sessions
 
@@ -187,7 +187,7 @@ Call `WaitForDelivery(ctx)` on the handle even after a submission error. It wait
 | A callback repeats while another is missing | The first result for that row stands. The transaction stays pending. |
 | Routing, encoding or schema lookup fails | Submission stops before enqueueing the failed row. It receives no callback. Earlier accepted rows can still reach Kafka. |
 | A broker rejects one record | The wait returns an error even if every other callback succeeds. A successful flush cannot reverse the failure. |
-| A later transaction succeeds first | Its result belongs only to that attempt. [Checkpoint coordination](#checkpoints-and-recovery) remains planned. |
+| A later transaction succeeds first | Its result belongs only to that attempt. The [ACK coordinator](#acknowledgment-coordination) holds the checkpoint behind the earlier transaction. |
 
 Keep event data immutable until the accepted callbacks finish. A retry can duplicate an earlier successful record. Consumers should deduplicate by event ID. The encoder path propagates errors without a fallback. The [delivery test](development.md#outbox-delivery-check) verifies both formats against disposable services.
 
@@ -276,7 +276,26 @@ Snapshots satisfy `ReportedLSN ≤ CandidateLSN ≤ ReadLSN`. Equal updates succ
 
 For example, starting at 100 and reading through 150 leaves both delivery positions at 100. Once 120 is safe, `BuildProgressReport` captures 120. Send the value from `report.GetLSN()`. If the candidate reaches 140 during the write, recording that report still advances only to 120. On write failure, leave reported progress unchanged. [Run the checkpoint tests](development.md#checkpoint-tests) to reproduce this sequence.
 
-The manager performs no network I/O and cannot infer gaps from LSN values. Transaction delivery currently leaves PostgreSQL feedback unchanged. The planned coordinator must hold progress at 102 if transaction 104 finishes while 103 is pending.
+The manager performs no network I/O and cannot infer gaps from LSN values. The coordinator below supplies safe candidates. PostgreSQL feedback remains unchanged until [status reporting](https://github.com/vietthanh1999/cdconnector/issues/26) is implemented.
+
+### Acknowledgment coordination
+
+The [coordinator](../internal/relay/coordinator.go) is the only writer of `CandidateLSN`. Create one with `relay.StartCoordinator` for each connector session.
+
+1. Record the consumed position with `UpdateReadLSN`.
+2. Call `RegisterTransaction` in commit order with the number of rows, before submitting any of them.
+3. Pass every `DeliveryResult` to `CollectDeliveryResult`. Use the results returned by `WaitForDelivery` or the callback of `PublishBatch`.
+
+With progress at 102, finishing transaction 104 while 103 is pending leaves the candidate at 102. The last missing success for 103 moves it directly to 104.
+
+| Input | Effect |
+| --- | --- |
+| Failed row | The row stays outstanding and blocks the prefix until a retry with the same transaction and row index succeeds. |
+| Repeated result | The first success for a row stands. A result at or below the candidate is ignored as a late duplicate. |
+| Transaction with no rows | It needs no delivery but waits for earlier transactions. The PostgreSQL reader currently omits these batches. |
+| Out-of-order registration, unread LSN, unknown transaction or invalid row | The call returns an error and leaves progress unchanged. |
+
+A permanently failed row therefore holds the candidate. The coordinator does not retry it or limit the number of pending transactions.
 
 ![Example checkpoint positions](images/checkpoint.svg)
 

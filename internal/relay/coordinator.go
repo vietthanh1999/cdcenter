@@ -1,0 +1,110 @@
+package relay
+
+import (
+	"errors"
+	"sort"
+	"sync"
+
+	"github.com/vietthanh1999/cdconnector/internal/checkpoint"
+)
+
+var (
+	ErrTransactionOrder   = errors.New("relay: transactions must be registered in commit order")
+	ErrUnknownTransaction = errors.New("relay: transaction is not registered with this coordinator")
+	ErrInvalidRow         = errors.New("relay: row is outside the registered transaction")
+)
+
+// Coordinator advances one connector session through its contiguous prefix of
+// fully delivered transactions. It must be the only writer of the candidate LSN.
+// Its methods are safe for concurrent use and never wait on I/O.
+type Coordinator struct {
+	mu         sync.Mutex
+	connector  string
+	progress   *checkpoint.Manager
+	registered uint64 // End LSN of the latest registered transaction.
+	pending    []pendingTransaction
+}
+
+type pendingTransaction struct {
+	ref         TransactionRef
+	delivered   []bool
+	outstanding int
+}
+
+// StartCoordinator begins at the session's candidate LSN. On reconnect use a new
+// coordinator with a new checkpoint session.
+func StartCoordinator(connector string, progress *checkpoint.Manager) *Coordinator {
+	return &Coordinator{
+		connector:  connector,
+		progress:   progress,
+		registered: progress.ReadProgress().CandidateLSN,
+	}
+}
+
+// RegisterTransaction must precede submission, since callbacks can run inline.
+// Call it in commit order after recording the read position. A transaction with
+// no rows needs no delivery but still waits for earlier transactions.
+func (c *Coordinator) RegisterTransaction(ref TransactionRef, rowCount int) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch {
+	case ref.Connector != c.connector:
+		return ErrUnknownTransaction
+	case rowCount < 0:
+		return ErrInvalidRow
+	case ref.EndLSN <= c.registered:
+		return ErrTransactionOrder
+	case ref.EndLSN > c.progress.ReadProgress().ReadLSN:
+		return checkpoint.ErrBeyondRead
+	}
+	c.pending = append(c.pending, pendingTransaction{ref: ref, delivered: make([]bool, rowCount), outstanding: rowCount})
+	c.registered = ref.EndLSN
+	return c.advanceCheckpoint()
+}
+
+// CollectDeliveryResult counts the first success of each row. A failed row stays
+// outstanding until a retry of the same row succeeds. Results at or below the
+// checkpoint are late duplicates and have no effect.
+func (c *Coordinator) CollectDeliveryResult(result DeliveryResult) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	ref := result.Transaction
+	if ref.Connector != c.connector {
+		return ErrUnknownTransaction
+	}
+	if ref.EndLSN <= c.progress.ReadProgress().CandidateLSN {
+		return nil
+	}
+	i := sort.Search(len(c.pending), func(i int) bool { return c.pending[i].ref.EndLSN >= ref.EndLSN })
+	if i == len(c.pending) || c.pending[i].ref != ref {
+		return ErrUnknownTransaction
+	}
+	tx := &c.pending[i]
+	if result.Index < 0 || result.Index >= len(tx.delivered) {
+		return ErrInvalidRow
+	}
+	if result.Err != nil || tx.delivered[result.Index] {
+		return nil
+	}
+	tx.delivered[result.Index] = true
+	tx.outstanding--
+	return c.advanceCheckpoint()
+}
+
+// Called with mu held.
+func (c *Coordinator) advanceCheckpoint() error {
+	completed := 0
+	for completed < len(c.pending) && c.pending[completed].outstanding == 0 {
+		completed++
+	}
+	if completed == 0 {
+		return nil
+	}
+	if err := c.progress.UpdateCandidateLSN(c.pending[completed-1].ref.EndLSN); err != nil {
+		return err
+	}
+	// Release row state now rather than when append reallocates the array.
+	clear(c.pending[:completed])
+	c.pending = c.pending[completed:]
+	return nil
+}
