@@ -32,7 +32,7 @@ func registerTransaction(t *testing.T, c *relay.Coordinator, endLSN uint64, rows
 func collectResult(t *testing.T, c *relay.Coordinator, endLSN uint64, index int, failure error) {
 	t.Helper()
 	result := relay.DeliveryResult{Transaction: buildTransactionRef(endLSN), Index: index, EventID: "same", Err: failure}
-	if err := c.CollectDeliveryResult(result); err != nil {
+	if err := c.ApplyDeliveryResult(result); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -101,18 +101,18 @@ func TestCoordinatorRejectsInvalidInput(t *testing.T) {
 		{"duplicate registration", func() error { return c.RegisterTransaction(buildTransactionRef(104), 1) }, relay.ErrTransactionOrder},
 		{"earlier registration", func() error { return c.RegisterTransaction(buildTransactionRef(102), 0) }, relay.ErrTransactionOrder},
 		{"beyond read position", func() error { return c.RegisterTransaction(buildTransactionRef(106), 0) }, checkpoint.ErrBeyondRead},
-		{"foreign registration", func() error { return c.RegisterTransaction(foreign, 0) }, relay.ErrUnknownTransaction},
-		{"negative row count", func() error { return c.RegisterTransaction(buildTransactionRef(105), -1) }, relay.ErrInvalidRow},
-		{"foreign result", func() error { return c.CollectDeliveryResult(relay.DeliveryResult{Transaction: foreign}) }, relay.ErrUnknownTransaction},
-		{"mismatched transaction ID", func() error { return c.CollectDeliveryResult(relay.DeliveryResult{Transaction: wrongXID}) }, relay.ErrUnknownTransaction},
+		{"foreign registration", func() error { return c.RegisterTransaction(foreign, 0) }, relay.ErrForeignConnector},
+		{"negative row count", func() error { return c.RegisterTransaction(buildTransactionRef(105), -1) }, relay.ErrInvalidRowCount},
+		{"foreign result", func() error { return c.ApplyDeliveryResult(relay.DeliveryResult{Transaction: foreign}) }, relay.ErrForeignConnector},
+		{"mismatched transaction ID", func() error { return c.ApplyDeliveryResult(relay.DeliveryResult{Transaction: wrongXID}) }, relay.ErrUnknownTransaction},
 		{"unregistered result", func() error {
-			return c.CollectDeliveryResult(relay.DeliveryResult{Transaction: buildTransactionRef(105)})
+			return c.ApplyDeliveryResult(relay.DeliveryResult{Transaction: buildTransactionRef(105)})
 		}, relay.ErrUnknownTransaction},
 		{"negative row", func() error {
-			return c.CollectDeliveryResult(relay.DeliveryResult{Transaction: buildTransactionRef(103), Index: -1})
+			return c.ApplyDeliveryResult(relay.DeliveryResult{Transaction: buildTransactionRef(103), Index: -1})
 		}, relay.ErrInvalidRow},
 		{"row out of range", func() error {
-			return c.CollectDeliveryResult(relay.DeliveryResult{Transaction: buildTransactionRef(103), Index: 1})
+			return c.ApplyDeliveryResult(relay.DeliveryResult{Transaction: buildTransactionRef(103), Index: 1})
 		}, relay.ErrInvalidRow},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -122,10 +122,11 @@ func TestCoordinatorRejectsInvalidInput(t *testing.T) {
 			checkCandidateLSN(t, progress, 100)
 		})
 	}
-	// Rejected input leaves registered transactions usable.
+	// Rejected input leaves registered transactions and later registrations usable.
+	registerTransaction(t, c, 105, 0)
 	collectResult(t, c, 103, 0, nil)
 	collectResult(t, c, 104, 0, nil)
-	checkCandidateLSN(t, progress, 104)
+	checkCandidateLSN(t, progress, 105)
 }
 
 func TestConcurrentResultsAdvanceCheckpoint(t *testing.T) {
@@ -146,7 +147,7 @@ func TestConcurrentResultsAdvanceCheckpoint(t *testing.T) {
 					if lsn == 1 && row == 0 {
 						return
 					}
-					if err := c.CollectDeliveryResult(result); err != nil {
+					if err := c.ApplyDeliveryResult(result); err != nil {
 						t.Error(err)
 					}
 				}()
@@ -156,5 +157,29 @@ func TestConcurrentResultsAdvanceCheckpoint(t *testing.T) {
 	wg.Wait()
 	checkCandidateLSN(t, progress, 0)
 	collectResult(t, c, 1, 0, nil)
+	checkCandidateLSN(t, progress, transactions)
+}
+
+// The prefix advances and releases state while later transactions register.
+func TestRegisterTransactionsDuringCallbacks(t *testing.T) {
+	const transactions, rows = 256, 4
+	c, progress := startCoordinator(t, 0, transactions)
+	var wg sync.WaitGroup
+	for lsn := uint64(1); lsn <= transactions; lsn++ {
+		registerTransaction(t, c, lsn, rows)
+		for row := range rows {
+			for range 2 {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					result := relay.DeliveryResult{Transaction: buildTransactionRef(lsn), Index: row}
+					if err := c.ApplyDeliveryResult(result); err != nil {
+						t.Error(err)
+					}
+				}()
+			}
+		}
+	}
+	wg.Wait()
 	checkCandidateLSN(t, progress, transactions)
 }

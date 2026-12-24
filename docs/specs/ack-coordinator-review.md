@@ -31,10 +31,10 @@ Không gửi phản hồi về PostgreSQL, không thêm cơ chế gửi lại v�
 
 ## 7. Tiêu chí nghiệm thu
 
-- [ ] Connector khác, số dòng âm, giao dịch chưa đăng ký và dòng ngoài phạm vi trả về bốn lỗi khác nhau mà không đổi tiến độ.
-- [ ] Mã, test và tài liệu dùng thống nhất tên `ApplyDeliveryResult`.
-- [ ] Tài liệu kiến trúc không còn xem việc theo dõi giao hàng bằng LSN kết thúc là việc tương lai.
-- [ ] Test phát hiện được lỗi ghi nhận LSN của lần đăng ký bị từ chối và lỗi khi mốc tăng đồng thời với việc đăng ký.
+- [x] Connector khác, số dòng âm, giao dịch chưa đăng ký và dòng ngoài phạm vi trả về bốn lỗi khác nhau mà không đổi tiến độ.
+- [x] Mã, test và tài liệu dùng thống nhất tên `ApplyDeliveryResult`.
+- [x] Tài liệu kiến trúc không còn xem việc theo dõi giao hàng bằng LSN kết thúc là việc tương lai.
+- [x] Test phát hiện được lỗi ghi nhận LSN của lần đăng ký bị từ chối và lỗi khi mốc tăng đồng thời với việc đăng ký.
 
 ## 8. Chiến lược kiểm thử
 
