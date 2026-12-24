@@ -1,6 +1,6 @@
 # Working on CDConnector
 
-Start every task with the [spec-first skill](.agents/skills/spec-first/SKILL.md). Write a new Vietnamese spec and commit it alone before changing code, tests, CI or guides. Update the spec first if scope changes. Use the [architecture](.agents/skills/cdconnector-architecture/SKILL.md) and [delivery](.agents/skills/outbox-delivery/SKILL.md) skills for changes in those areas.
+Start every task with the [spec-first skill](.agents/skills/spec-first/SKILL.md). Use the [nine-section template](docs/spec-template.md) for a new Vietnamese spec and commit it alone before changing code, tests, CI or guides. Update the spec first if scope changes. Use the [architecture](.agents/skills/cdconnector-architecture/SKILL.md) and [delivery](.agents/skills/outbox-delivery/SKILL.md) skills for changes in those areas.
 
 Read [the documentation index](docs/README.md) and the affected guide before editing. The documented contract for this branch is authoritative. If the code, tests and guide disagree, identify the mismatch and reconcile it in the same change. Keep proposed behavior distinct from supported behavior.
 

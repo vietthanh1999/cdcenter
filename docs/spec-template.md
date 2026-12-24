@@ -1,21 +1,37 @@
 # [Cần điền] Tên task và mã issue nếu có
 
-## Bối cảnh
+## 1. Bối cảnh và vấn đề
 
-[Cần điền] Ai gặp vấn đề gì? Nêu một ví dụ có thể tái hiện và liên kết tới issue hoặc tài liệu liên quan.
+[Cần điền] Ai gặp vấn đề gì? Nêu tình huống có thể tái hiện, tác động và liên kết đến issue nếu có.
 
-## Mục tiêu và phạm vi
+## 2. Mục tiêu và giải pháp
 
-[Cần điền] Kết quả cần đạt là gì? Phần nào nằm ngoài phạm vi? Có ảnh hưởng đến tương thích hay dữ liệu cũ không?
+[Cần điền] Sau thay đổi, người dùng làm được gì? Mô tả giải pháp từ góc nhìn của họ.
 
-## Hành vi mong đợi
+## 3. User Stories
 
-[Cần điền] Mô tả đầu vào, đầu ra, trường hợp lỗi và cách khôi phục nếu có. Ghi rõ các quyết định quan trọng.
+1. [Cần điền] Là người dùng nào, tôi muốn làm gì để đạt được kết quả nào?
 
-## Tiêu chí nghiệm thu
+## 4. Hành vi mong đợi
+
+[Cần điền] Mô tả đầu vào, kết quả quan sát được, trường hợp lỗi và cách phục hồi. Dùng ví dụ cụ thể.
+
+## 5. Quyết định thiết kế và kiến trúc
+
+[Cần điền] Thành phần nào chịu trách nhiệm? Nêu lý do chọn giải pháp, hợp đồng bị ảnh hưởng và ADR liên quan.
+
+## 6. Phạm vi loại trừ
+
+[Cần điền] Phần nào giữ nguyên hoặc được để lại cho task khác?
+
+## 7. Tiêu chí nghiệm thu
 
 - [ ] [Cần điền] Với điều kiện cụ thể nào, khi thực hiện thao tác nào, kết quả quan sát được là gì?
 
-## Kế hoạch kiểm thử
+## 8. Chiến lược kiểm thử
 
-[Cần điền] Nêu lệnh chạy hoặc cách kiểm tra từng tiêu chí, dữ liệu mẫu và tài liệu cần đối chiếu.
+[Cần điền] Gắn từng tiêu chí với một phép thử hoặc bước kiểm tra thủ công. Chọn giao diện quan sát, dữ liệu mẫu, lệnh chạy và kết quả cần thấy.
+
+## 9. Rủi ro và khả năng tương thích
+
+[Cần điền] Điều gì có thể bị ảnh hưởng? Nêu cách giảm rủi ro, chuyển đổi hoặc quay lui nếu cần.

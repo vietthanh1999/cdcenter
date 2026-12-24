@@ -4,7 +4,7 @@ CDConnector is in early development. Contributions can include a reproducible fa
 
 ## Spec first
 
-Use [one Vietnamese spec per task](docs/spec-first.md), including documentation changes. Commit it alone before implementation. Keep public guides and issue descriptions in English. Check each acceptance criterion against the final diff and link the spec in your PR.
+Use [one Vietnamese spec per task](docs/spec-first.md), including documentation changes. Complete all nine [template sections](docs/spec-template.md), including a numbered user story, acceptance checkboxes and a way to verify each outcome. Run `make spec-check` and commit only the new spec before implementation. Keep public guides and issue descriptions in English. Check each acceptance criterion against the final diff and link the spec in your PR.
 
 ## Documentation and code
 

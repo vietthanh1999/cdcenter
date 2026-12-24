@@ -1,10 +1,37 @@
 # Spec-first workflow
 
-Each new task has one branch, one PR and one Vietnamese specification, including fixes, refactors, CI and documentation work. Read the issue, affected guides and ADRs before writing it. Use the issue number in the slug when available.
+Every new task starts with a Vietnamese spec, including fixes, refactors, CI and documentation work. Use one branch and one PR per task. A spec records the intent of a change. The [guides](README.md) describe supported behavior on the current branch.
 
-1. Copy [the template](spec-template.md) to `docs/specs/<task>.md`, for example `docs/specs/24-checkpoint-recovery.md`. Replace every `[Cần điền]` prompt with specific Vietnamese prose. Keep identifiers, commands and API names literal. Use synthetic examples.
-2. Run `make spec-check`. Stage only that new file and commit it separately before writing tests, code or guides. Preserve this commit until review. For a scope change, revise the same spec before implementing the revision.
-3. Reproduce the failure or write a failing acceptance test. Implement the smallest change that satisfies the spec. Update affected English guides, examples and diagrams. The [documentation index](README.md) describes supported behavior. Specs record the intent of a task at the time it was written.
-4. Run `make check` and relevant integration checks. Mark verified criteria and link the spec and evidence in the PR. Review the Vietnamese text for clarity, scope and completeness.
+## Define a verifiable outcome
 
-Before opening a PR, run `SPEC_BASE=origin/main make spec-check` with an up-to-date target ref. Use the parent branch for a stacked PR. The [lint job](development.md#project-lint) checks the first commit on the PR's first-parent history against its base, then checks the spec at the head. It checks required headings and Vietnamese characters in each section. Reviewers verify meaning and task coverage. Existing completed tasks require no retroactive spec.
+Read the issue, [glossary](GLOSSARY.md), relevant guides and [decisions](adr). Copy the [Vietnamese template](spec-template.md) to `docs/specs/<task>.md`. Use a lowercase hyphenated slug and include the issue number when available, such as `24-checkpoint-recovery.md`. See [a completed example](specs/project-guardrails.md).
+
+Keep the nine numbered level-two headings in order and replace every `[Cần điền]` prompt. Write Vietnamese prose under each heading. Preserve literal identifiers and commands. Small changes can use one sentence per section. Explain why a risk or dependency is absent when relevant.
+
+| Sections | What reviewers should learn |
+| --- | --- |
+| 1–3 | Who encounters the problem, what outcome changes and why it matters. Start the numbered user stories with `1. `. |
+| 4–6 | What happens on success and failure, which design choices support that behavior, and what stays outside scope. |
+| 7–9 | What counts as success, how each criterion will be tested and which compatibility risks remain. Start each criterion with `- [ ] ` and mark verified outcomes with `- [x] `. |
+
+Prefer observable contracts over implementation details. For example, a misspelled serialization option should produce an offline validation error without exposing a DSN. Verify the error and redaction through the configuration checker. Avoid coupling the test to a particular YAML decoder.
+
+## Use the skills
+
+The local [spec-first skill](../.agents/skills/spec-first/SKILL.md) coordinates the work. Three optional Matt Pocock skills are available for explicit use.
+
+| Skill | Application in CDConnector |
+| --- | --- |
+| [to-spec](../.agents/skills/to-spec/SKILL.md) | Synthesize decisions and identify the highest practical interface for testing. Use the local Vietnamese template. |
+| [to-tickets](../.agents/skills/to-tickets/SKILL.md) | Split a larger plan into independently verifiable outcomes. Identify blockers. Each task gets its own spec before implementation. |
+| [implement](../.agents/skills/implement/SKILL.md) | Work from the agreed spec, test behavior in small steps and review the complete diff. |
+
+Keep the spec in Git. Publish issues, labels, dependency links or PRs only when authorized. Write public guides and GitHub summaries in English.
+
+## Commit and verify
+
+1. Run `make spec-check`. Stage only the new spec and inspect `git diff --cached --name-only`. Commit it alone before writing tests, code or guides. Keep that commit separate through review.
+2. Reproduce the failure or add a failing test. Implement the change and update affected guides, examples and diagrams. Revise the same spec before implementing changes in scope.
+3. Run `make check` and relevant integration checks. Record evidence for each criterion and link the spec in the PR. Review meaning, coverage and Vietnamese clarity manually.
+
+The [lint job](development.md#project-lint) checks headings, placeholder removal, Vietnamese characters per section, a numbered story and an acceptance checkbox. It checks the initial spec and the version at the PR head. For a local history check, run `SPEC_BASE=origin/main make spec-check` with an up-to-date target ref. Use the parent branch for a stacked PR. Completed tasks without a spec require no backfill.
