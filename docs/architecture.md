@@ -33,6 +33,8 @@ The current executable validates configuration and exits. The entry point constr
 | [examples/avro](../examples/avro) | Sample OrderPaid writer used by the integration suite |
 | [examples/sql](../examples/sql) | Application SQL shared by the guide and the rollback check |
 | [tests/capture](../tests/capture) | Exercises the PostgreSQL adapter from committed writes through domain events in an isolated Testcontainers database |
+| [tests/architecture](../tests/architecture) | Checks [production dependency boundaries](development.md#project-lint) |
+| [tests/specs](../tests/specs) | Validates Vietnamese task specs and their order in PR history |
 | [tests/naming](../tests/naming) | Enforces the Go function and method naming rule across source and tests |
 | [tests/docs](../tests/docs) | Cross-package checks for published documentation |
 
@@ -244,7 +246,7 @@ The default JSON encoder produces this Kafka value, shown with indentation for r
 **Avro** uses an external Confluent-compatible Schema Registry as described in [ADR 0007](adr/0007-event-formats.md). The application still writes JSON to PostgreSQL. Each [writer mapping](configuration.md#avro-writers) binds a destination topic, event type and application version to a subject and pinned revision. The registry ID in the wire frame identifies that writer independently of the event version.
 
 1. Resolve the pinned writer schema and ID. Cache them by registry, subject and revision with bounded capacity. Never select the latest revision implicitly.
-2. Encode the entire event as an Avro record. Map the JSON payload to its declared Avro fields without lossy coercion. For the example above, the payload contains a numeric `order_id`.
+2. Encode the entire event as an Avro record. Map the JSON payload to its declared Avro fields without lossy coercion. Reject duplicate member names within each JSON object, including escaped equivalents, before building the Avro record. For the example above, the payload contains a numeric `order_id`.
 3. Prefix the binary record with a zero byte and the four-byte big-endian schema ID. Consumers use that ID to fetch the writer schema and decode the record.
 
 Each connector owns a read-only [registry client](../internal/schemaregistry/client.go). It coalesces concurrent misses and caches up to 128 successful lookups in insertion order. Canceling a caller stops its wait. A shared request may finish for other callers within a five-second HTTP timeout. Responses are limited to 1 MiB. Errors distinguish temporary failures, access denial, missing schemas and invalid writers. Failed lookups are never cached. No automatic retry runs in this client.

@@ -2,6 +2,10 @@
 
 <!-- Link the issue. Use Closes #123 if this change completes it. -->
 
+## Task spec
+
+<!-- Link docs/specs/<task>.md. Identify the tests or review evidence for each acceptance criterion. -->
+
 ## What changed and why?
 
 ## How did you verify the change?

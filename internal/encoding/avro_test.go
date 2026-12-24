@@ -60,7 +60,7 @@ func TestAvroEvent(t *testing.T) {
 	if fields["payload"].(map[string]any)["order_id"] != int64(9007199254740993) || fields["event_version"] != int64(3) || fields["occurred_at"] != "2026-12-22T16:26:00.123456Z" {
 		t.Fatal(fields)
 	}
-	for _, payload := range []string{`{"order_id":1.5}`, `{"order_id":"1"}`, `{"order_id":9223372036854775808}`, `{"order_id":1,"extra":2}`, `{}`} {
+	for _, payload := range []string{`{"order_id":1,"order_id":2}`, `{"order_id":1,"order_\u0069d":2}`, `{"order_id":1.5}`, `{"order_id":"1"}`, `{"order_id":9223372036854775808}`, `{"order_id":1,"extra":2}`, `{}`} {
 		event.Payload = []byte(payload)
 		if value, err := encodeValue(t.Context(), "orders", event); err == nil || value != nil {
 			t.Fatalf("accepted %s", payload)

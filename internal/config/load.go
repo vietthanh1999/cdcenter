@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -34,10 +35,18 @@ func LoadConfig(path string) (*Config, error) {
 	if err := expandValues(&doc); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	// Node.Decode ignores unknown fields. Re-encode the expanded YAML tree
+	// so KnownFields applies without interpolating secrets into YAML source.
+	expanded, err := yaml.Marshal(&doc)
+	if err != nil {
+		return nil, fmt.Errorf("%s: invalid configuration values", path)
+	}
+	strict := yaml.NewDecoder(bytes.NewReader(expanded))
+	strict.KnownFields(true)
 	var cfg Config
-	if err := doc.Decode(&cfg); err != nil {
+	if err := strict.Decode(&cfg); err != nil {
 		// YAML type errors may quote the offending value, including a DSN.
-		return nil, fmt.Errorf("%s: invalid YAML configuration, check field types and duplicate keys", path)
+		return nil, fmt.Errorf("%s: invalid YAML configuration, check field types, unknown fields and duplicate keys", path)
 	}
 	for i := range cfg.Connectors {
 		if cfg.Connectors[i].Serialization.Format == "" {

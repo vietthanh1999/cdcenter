@@ -128,3 +128,22 @@ func TestSerializationConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestRejectUnknownConfigFields(t *testing.T) {
+	t.Setenv("TEST_SECRET", "private-value")
+	for _, input := range []string{
+		"connectros: []",
+		"connectors: [{serialization: {formta: avro}}]",
+		"connectors: [{source: {dnss: '${TEST_SECRET}'}}]",
+		"connectors: [{serialization: {mappings: [{revison: 1}]}}]",
+	} {
+		cfg, err := config.LoadConfig(writeConfig(t, input))
+		if cfg != nil || err == nil {
+			t.Errorf("accepted unknown field in %s", input)
+			continue
+		}
+		if strings.Contains(err.Error(), "private-value") {
+			t.Fatal("leaked expanded value")
+		}
+	}
+}
