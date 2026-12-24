@@ -30,7 +30,7 @@ Keep the spec in Git. Publish issues, labels, dependency links or PRs only when 
 
 ## Commit and verify
 
-1. Run `make spec-check`. Stage only the new spec and inspect `git diff --cached --name-only`. Commit it alone before writing tests, code or guides. Keep that commit separate through review.
+1. Run `make spec-check`. Stage only the new spec and inspect `git diff --cached --name-only`. Commit it alone before writing tests, code or guides. Write all commit messages in English, including the spec commit. Keep that commit separate through review.
 2. Reproduce the failure or add a failing test. Implement the change and update affected guides, examples and diagrams. Revise the same spec before implementing changes in scope.
 3. Run `make check` and relevant integration checks. Record evidence for each criterion and link the spec in the PR. Review meaning, coverage and Vietnamese clarity manually.
 

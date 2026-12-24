@@ -26,6 +26,10 @@ The [Kafka contract](docs/architecture.md#kafka-contract) applies to live delive
 
 The [v1.0.0 release checklist](https://github.com/vietthanh1999/cdconnector/issues/55) will require registry-free JSON delivery, Avro compatibility checks, historical replay and a rehearsed topic migration with rollback.
 
+## Checkpoint delivery
+
+The [checkpoint manager](docs/architecture.md#checkpoints-and-recovery) tracks per-session positions in memory. The next steps are [coordinating the fully acknowledged transaction prefix](https://github.com/vietthanh1999/cdconnector/issues/25) and [sending safe feedback to PostgreSQL](https://github.com/vietthanh1999/cdconnector/issues/26).
+
 ## MVP acceptance test
 
 Run both formats. Interrupt an uncached schema lookup for Avro and verify that the checkpoint stays behind the blocked transaction. JSON must continue independently.
