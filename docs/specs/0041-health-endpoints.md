@@ -36,10 +36,10 @@ Nơi ghi trạng thái chỉ nhận mã lỗi định sẵn, không nhận `erro
 
 ## 7. Tiêu chí nghiệm thu
 
-- [ ] Khi `RunEventStream` không kết nối được nguồn, readiness trả 503 với `source_unavailable`, liveness trả 200 và phản hồi không chứa DSN.
-- [ ] Readiness trở lại 200 khi thành phần nguồn báo sẵn sàng, trả 503 khi đang tắt và giữ nguyên dù có báo cáo muộn.
-- [ ] Khi registry lỗi, connector Avro trả 503, connector JSON và liveness trả 200.
-- [ ] Server dừng khi context bị hủy và trả lỗi khi listener hỏng.
+- [x] Khi `RunEventStream` không kết nối được nguồn, readiness trả 503 với `source_unavailable`, liveness trả 200 và phản hồi không chứa DSN.
+- [x] Readiness trở lại 200 khi thành phần nguồn báo sẵn sàng, trả 503 khi đang tắt và giữ nguyên dù có báo cáo muộn.
+- [x] Khi registry lỗi, connector Avro trả 503, connector JSON và liveness trả 200.
+- [x] Server dừng khi context bị hủy và trả lỗi khi listener hỏng.
 - [ ] Trong `cdc run`, readiness phục hồi sau khi PostgreSQL thật kết nối lại và chuyển sang lỗi khi nhận tín hiệu tắt. Tiêu chí này chờ runtime và #30.
 
 ## 8. Chiến lược kiểm thử
