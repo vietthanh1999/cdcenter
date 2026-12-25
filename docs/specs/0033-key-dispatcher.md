@@ -36,10 +36,10 @@ Bộ đệm sự kiện thuộc #32. Chưa nối vào CLI, cấu hình YAML, sin
 
 ## 7. Tiêu chí nghiệm thu
 
-- [ ] Phân phối lặp lại một khóa luôn chọn cùng một worker, và kết quả băm không đổi giữa các lần chạy.
-- [ ] Các khóa độc lập chạy song song, và hủy context dừng mọi worker.
-- [ ] Mỗi khóa giữ đúng thứ tự khi thành công, khi worker lỗi và khi bị hủy.
-- [ ] Số bản ghi trong hàng đợi và đang xử lý không vượt quá tổng sức chứa. Giới hạn sai bị từ chối.
+- [x] Phân phối lặp lại một khóa luôn chọn cùng một worker, và kết quả băm không đổi giữa các lần chạy.
+- [x] Các khóa độc lập chạy song song, và hủy context dừng mọi worker.
+- [x] Mỗi khóa giữ đúng thứ tự khi thành công, khi worker lỗi và khi bị hủy.
+- [x] Số bản ghi trong hàng đợi và đang xử lý không vượt quá tổng sức chứa. Giới hạn sai bị từ chối.
 
 ## 8. Chiến lược kiểm thử
 
