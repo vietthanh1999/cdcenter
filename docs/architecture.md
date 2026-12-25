@@ -41,7 +41,7 @@ The current executable validates configuration and exits. The entry point constr
 
 ### Relay integration
 
-Connector lifecycle, bounded queues and shutdown coordination are planned for the relay. The relay defines the interfaces it consumes. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. The [ACK coordinator](#acknowledgment-coordination) establishes the contiguous delivery prefix before updating the checkpoint manager.
+The bounded buffer, ordered workers and shutdown sequence exist as separate components. Connecting them in a continuous connector runtime is planned. The relay defines the interfaces it consumes. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. The [ACK coordinator](#acknowledgment-coordination) establishes the contiguous delivery prefix before updating the checkpoint manager.
 
 [`relay.ProcessRecords`](../internal/relay/dispatcher.go) distributes records across a fixed set of workers by a stable hash of aggregate type and ID. Records of one aggregate run one at a time in input order. The capacity covers queued and active records across all workers and must be at least the worker count. The first error or a canceled context stops every worker and drops queued records. The dispatcher is not connected to a sink yet. The [sink contract](#sink-contract) requires serialized calls, so workers cannot share a sink directly.
 
@@ -126,6 +126,17 @@ For example, event 1 is confirmed and event 2 is waiting for Kafka when the conn
 Waits follow the [delivery retry](#delivery-retry) policy, and `OnRetry` reports each cause. A session that lasts at least the maximum delay resets the wait. Each connection attempt is limited to 30 seconds. Attempts are unlimited, so alert on repeated retries. A slot that another consumer holds permanently also looks like a temporary failure.
 
 A normal PostgreSQL shutdown waits until the connected reader confirms all WAL sent to it. Stop the connector before planned maintenance. Otherwise an undelivered event, or later WAL from outside the outbox on an [idle slot](https://github.com/vietthanh1999/cdconnector/issues/95), can delay the shutdown until the service manager forces it. The stream then resumes from the confirmed position.
+
+### Graceful shutdown
+
+[`app.RunConnector`](../internal/app/connector.go) connects a source stream, an ACK coordinator and a sink. It is not wired into `cdc run` yet, so the command does not handle SIGTERM or SIGINT itself. When the caller's context ends, it stops in this order:
+
+1. Refuse new transactions. They stay registered as undelivered, so the checkpoint cannot pass them.
+2. Wait for the current delivery within the `Drain` limit, then cancel it and return `ErrDrainTimeout`.
+3. Close the sink while the replication connection still sends feedback.
+4. Wait until the reported LSN reaches the candidate LSN, then stop the stream to release the slot.
+
+For example, transaction 1 is acknowledged and transaction 2 is waiting for Kafka when the stop begins. If Kafka answers in time, the slot moves to the end of transaction 2. Otherwise it stays at the end of transaction 1 and the next run receives transaction 2 again. Each step after the drain has its own `Cleanup` limit. The final report is a socket write, so a connection lost at that moment can still cause a replay.
 
 ## pgoutput decoding
 
