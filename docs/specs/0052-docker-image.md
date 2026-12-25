@@ -29,9 +29,9 @@ Không đẩy image lên registry và chưa thêm job CI. Tắt êm thuộc [#30
 
 ## 7. Tiêu chí nghiệm thu
 
-- [ ] Image dựng được từ bản checkout sạch và chạy CLI với UID khác 0.
-- [ ] Container đọc được cấu hình gắn từ bên ngoài ở chế độ chỉ đọc.
-- [ ] Image có chứng chỉ CA và không chứa shell.
+- [x] Image dựng được từ bản checkout sạch và chạy CLI với UID khác 0.
+- [x] Container đọc được cấu hình gắn từ bên ngoài ở chế độ chỉ đọc.
+- [x] Image có chứng chỉ CA và không chứa shell.
 - [ ] Container đang chạy xử lý SIGTERM và tắt êm. Tiêu chí này chờ #30, vì `cdc run` hiện kiểm tra cấu hình xong là thoát.
 
 ## 8. Chiến lược kiểm thử
