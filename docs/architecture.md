@@ -19,7 +19,7 @@ The current executable validates configuration and exits. The entry point constr
 | [cmd/cdc](../cmd/cdc) | Process entry point, standard streams and exit status |
 | [internal/cli](../internal/cli) | Cobra commands, flags and terminal output |
 | [internal/app](../internal/app) | Startup checks and reporting successful validation after the entire file passes |
-| [internal/observability](../internal/observability) | JSON logger construction with an injected writer |
+| [internal/observability](../internal/observability) | JSON logger construction with an injected writer, plus [health and readiness probes](#health-and-readiness) |
 | [internal/config](../internal/config) | Typed YAML settings, environment expansion and local validation |
 | [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput, maps columns and buffers rows until commit, reports safe progress and reconnects after a lost connection |
 | [internal/outbox](../internal/outbox) | Defines the application event, validates the envelope and parses optional headers |
@@ -377,6 +377,29 @@ The [transaction limits](#transaction-buffering) apply to a single pending batch
 The byte count covers text fields, payload, header keys and header values. Go adds memory overhead per event, which the event limit bounds.
 
 The following policies are planned. Slow intake while maintaining replication heartbeats and safe feedback. Spool large transactions within a disk budget or stop safely. Monitor delivery failures, queue saturation, lag, retained WAL bytes, slot health and free disk space.
+
+## Health and readiness
+
+The [status server](../internal/observability/server.go) separates process liveness from readiness to stream. It is tested as a component. `cdc run` still validates configuration and exits, so the CLI does not open a probe port yet.
+
+| Probe | Result |
+| --- | --- |
+| `GET /livez` | 200 while the process serves HTTP, regardless of its dependencies |
+| `GET /readyz` | 200 when every connector is ready, otherwise 503 |
+| `GET /readyz/{connector}` | The same check for one connector, or 404 for an unknown name |
+
+Each connector registers the components it needs. Only Avro connectors register `registry`, so a registry outage leaves JSON connectors ready. The combined `/readyz` still returns 503 when an Avro connector is blocked. Use the connector path to probe them separately. Probes read memory without contacting PostgreSQL or the registry.
+
+| Code | Meaning |
+| --- | --- |
+| `starting` | The component has not reported yet, or no connector is registered |
+| `source_unavailable` | The PostgreSQL connection is lost and will be retried |
+| `source_blocked` | The source needs an operator, for example because the slot is missing |
+| `schema_unavailable` | The registry lookup failed temporarily |
+| `schema_blocked` | The required schema is missing, denied or invalid |
+| `stopping` | Shutdown has begun. Readiness cannot recover |
+
+Responses contain connector names and these codes. Status reports accept no error text, which keeps DSNs and credentials out. The connector runtime will translate adapter errors into codes, mark the process as stopping before it drains, and stop the server last.
 
 ## Retention and replay
 
