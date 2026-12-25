@@ -19,7 +19,7 @@ The current executable validates configuration and exits. The entry point constr
 | [cmd/cdc](../cmd/cdc) | Process entry point, standard streams and exit status |
 | [internal/cli](../internal/cli) | Cobra commands, flags and terminal output |
 | [internal/app](../internal/app) | Startup checks and reporting successful validation after the entire file passes |
-| [internal/observability](../internal/observability) | JSON logger construction with an injected writer |
+| [internal/observability](../internal/observability) | JSON logger construction with an injected writer, plus [health and readiness probes](#health-and-readiness) |
 | [internal/config](../internal/config) | Typed YAML settings, environment expansion and local validation |
 | [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput, maps columns and buffers rows until commit, reports safe progress and reconnects after a lost connection |
 | [internal/outbox](../internal/outbox) | Defines the application event, validates the envelope and parses optional headers |
@@ -41,7 +41,9 @@ The current executable validates configuration and exits. The entry point constr
 
 ### Relay integration
 
-Connector lifecycle, bounded queues, ordered workers and shutdown coordination are planned for the relay. The relay defines the interfaces it consumes. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. The [ACK coordinator](#acknowledgment-coordination) establishes the contiguous delivery prefix before updating the checkpoint manager.
+The bounded buffer, ordered workers and shutdown sequence exist as separate components. Connecting them in a continuous connector runtime is planned. The relay defines the interfaces it consumes. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. The [ACK coordinator](#acknowledgment-coordination) establishes the contiguous delivery prefix before updating the checkpoint manager.
+
+[`relay.ProcessRecords`](../internal/relay/dispatcher.go) distributes records across a fixed set of workers by a stable hash of aggregate type and ID. Records of one aggregate run one at a time in input order. The capacity covers queued and active records across all workers and must be at least the worker count. The first error or a canceled context stops every worker and drops queued records. The dispatcher is not connected to a sink yet. The [sink contract](#sink-contract) requires serialized calls, so workers cannot share a sink directly.
 
 ## PostgreSQL sessions
 
@@ -124,6 +126,17 @@ For example, event 1 is confirmed and event 2 is waiting for Kafka when the conn
 Waits follow the [delivery retry](#delivery-retry) policy, and `OnRetry` reports each cause. A session that lasts at least the maximum delay resets the wait. Each connection attempt is limited to 30 seconds. Attempts are unlimited, so alert on repeated retries. A slot that another consumer holds permanently also looks like a temporary failure.
 
 A normal PostgreSQL shutdown waits until the connected reader confirms all WAL sent to it. Stop the connector before planned maintenance. Otherwise an undelivered event, or later WAL from outside the outbox on an [idle slot](https://github.com/vietthanh1999/cdconnector/issues/95), can delay the shutdown until the service manager forces it. The stream then resumes from the confirmed position.
+
+### Graceful shutdown
+
+[`app.RunConnector`](../internal/app/connector.go) connects a source stream, an ACK coordinator and a sink. It is not wired into `cdc run` yet, so the command does not handle SIGTERM or SIGINT itself. When the caller's context ends, it stops in this order:
+
+1. Refuse new transactions. They stay registered as undelivered, so the checkpoint cannot pass them.
+2. Wait for the current delivery within the `Drain` limit, then cancel it and return `ErrDrainTimeout`.
+3. Close the sink while the replication connection still sends feedback.
+4. Wait until the reported LSN reaches the candidate LSN, then stop the stream to release the slot.
+
+For example, transaction 1 is acknowledged and transaction 2 is waiting for Kafka when the stop begins. If Kafka answers in time, the slot moves to the end of transaction 2. Otherwise it stays at the end of transaction 1 and the next run receives transaction 2 again. Each step after the drain has its own `Cleanup` limit. The final report is a socket write, so a connection lost at that moment can still cause a replay.
 
 ## pgoutput decoding
 
@@ -219,7 +232,7 @@ Call `WaitForDelivery(ctx)` on the handle even after a submission error. It wait
 | A broker rejects one record | The wait returns an error even if every other callback succeeds. A successful flush cannot reverse the failure. |
 | A later transaction succeeds first | Its result belongs only to that attempt. The [ACK coordinator](#acknowledgment-coordination) holds the checkpoint behind the earlier transaction. |
 
-Keep event data immutable until the accepted callbacks finish. A retry can duplicate an earlier successful record. Consumers should deduplicate by event ID. The encoder path propagates errors without a fallback. The [delivery test](development.md#outbox-delivery-check) verifies both formats against disposable services.
+Keep event data immutable until the accepted callbacks finish. A retry can duplicate an earlier successful record. Every copy carries the application's original event ID and version in both formats, even when the row arrives at a different LSN or row index. A blank ID is rejected, never replaced. Consumers should deduplicate by event ID. The encoder path propagates errors without a fallback. The [delivery test](development.md#outbox-delivery-check) verifies both formats against disposable services.
 
 ## Delivery retry
 
@@ -236,7 +249,7 @@ The sink marks transient errors with `relay.ErrTransient`. If one attempt has bo
 
 A retry resumes each affected aggregate at its first failed row. For rows A1, B1 and A2, a failure of A1 sends A1 and A2 again but not B1. A2 can appear twice, and the final copies are in source order. The franz-go client also retries within its delivery timeout. The relay waits for that final outcome, so two copies of a row are never in flight together.
 
-Retries block the caller. Inside a `ReadEvents` handler they also block [status feedback](#status-feedback). PostgreSQL can close the connection when an outage exceeds `wal_sender_timeout`, 60 seconds by default. The slot stays in place and the events stream again after a [reconnection](#reconnection). A [bounded buffer](https://github.com/vietthanh1999/cdconnector/issues/32) is planned to separate reading from delivery.
+Retries block the caller. Inside a `ReadEvents` handler they also block [status feedback](#status-feedback). PostgreSQL can close the connection when an outage exceeds `wal_sender_timeout`, 60 seconds by default. The slot stays in place and the events stream again after a [reconnection](#reconnection). The [event buffer](#backpressure) can separate reading from delivery but is not connected to the pipeline yet.
 
 ## Kafka producer
 
@@ -362,9 +375,42 @@ At 50,000 incoming events per second and 30,000 deliveries per second, the backl
 
 ![Incoming and outgoing rates and backlog over time](images/backlog.svg)
 
-The [transaction limits](#transaction-buffering) apply to a single pending batch. The following queue and disk policies are planned.
+The [transaction limits](#transaction-buffering) apply to a single pending batch. [`relay.EventBuffer`](../internal/relay/buffer.go) bounds queued events across transactions. It is a FIFO queue with separate event and byte limits. No reader or worker uses it yet, and `pipeline.buffer_size` does not configure it.
 
-Bound queued events by count and bytes. Slow intake while maintaining replication heartbeats and safe feedback. Spool large transactions within a disk budget or stop safely. Monitor delivery failures, queue saturation, lag, retained WAL bytes, slot health and free disk space.
+| Situation | Behavior |
+| --- | --- |
+| Either limit is reached | `AddEvent` waits. Writers take turns, so a small event cannot overtake a large one. |
+| An event exceeds the whole byte limit | `AddEvent` returns `ErrEventTooLarge` at once. Stop the stream. Skipping the event would lose it. |
+| `RemoveEvent` returns an event | Its capacity is free. Events in delivery no longer count. |
+| Context canceled | The waiting call returns the context error and leaves the queue unchanged. |
+| `CloseBuffer` | Writers get `ErrBufferClosed`. Readers drain the remaining events first. |
+
+The byte count covers text fields, payload, header keys and header values. Go adds memory overhead per event, which the event limit bounds.
+
+The following policies are planned. Slow intake while maintaining replication heartbeats and safe feedback. Spool large transactions within a disk budget or stop safely. Monitor delivery failures, queue saturation, lag, retained WAL bytes, slot health and free disk space.
+
+## Health and readiness
+
+The [status server](../internal/observability/server.go) separates process liveness from readiness to stream. It is tested as a component. `cdc run` still validates configuration and exits, so the CLI does not open a probe port yet.
+
+| Probe | Result |
+| --- | --- |
+| `GET /livez` | 200 while the process serves HTTP, regardless of its dependencies |
+| `GET /readyz` | 200 when every connector is ready, otherwise 503 |
+| `GET /readyz/{connector}` | The same check for one connector, or 404 for an unknown name |
+
+Each connector registers the components it needs. Only Avro connectors register `registry`, so a registry outage leaves JSON connectors ready. The combined `/readyz` still returns 503 when an Avro connector is blocked. Use the connector path to probe them separately. Probes read memory without contacting PostgreSQL or the registry.
+
+| Code | Meaning |
+| --- | --- |
+| `starting` | The component has not reported yet, or no connector is registered |
+| `source_unavailable` | The PostgreSQL connection is lost and will be retried |
+| `source_blocked` | The source needs an operator, for example because the slot is missing |
+| `schema_unavailable` | The registry lookup failed temporarily |
+| `schema_blocked` | The required schema is missing, denied or invalid |
+| `stopping` | Shutdown has begun. Readiness cannot recover |
+
+Responses contain connector names and these codes. Status reports accept no error text, which keeps DSNs and credentials out. The connector runtime will translate adapter errors into codes, mark the process as stopping before it drains, and stop the server last.
 
 ## Retention and replay
 

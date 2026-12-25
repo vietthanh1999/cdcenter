@@ -36,9 +36,9 @@ The [JSON encoder](architecture.md#value-encoding) needs no registry or network 
 | `sink.brokers` | Nonempty list of nonblank broker addresses. |
 | `sink.topic_template` | Exactly one `{{aggregate_type}}` token. Prefix and suffix may use ASCII letters, digits, dots, underscores and hyphens. |
 | `sink.partition_key` | Use `aggregate_id`. See [record keys](#record-keys). |
-| `sink.producer.batch_size` | Maximum batch size per partition, 512–104857600 bytes. Observe the broker and topic limits too. |
-| `sink.producer.linger` | Go duration from zero through `1m`, such as `10ms`. Omit or use zero for no delay. |
-| `sink.producer.compression` | Use `none`, `gzip`, `snappy`, `lz4` or `zstd`. Omit for no compression. |
+| `sink.producer.batch_size` | Required. Maximum batch size per partition before compression, 512–104857600 bytes. The example uses `131072` (128 KiB). Observe the broker and topic limits too. |
+| `sink.producer.linger` | Go duration from zero through `1m`, such as `10ms`. Defaults to zero, which adds no delay. Higher values allow fuller batches at the cost of latency. |
+| `sink.producer.compression` | Use `none`, `gzip`, `snappy`, `lz4` or `zstd`. Defaults to `none`. |
 | `sink.producer.acks` | Use `all` for acknowledgments from all in-sync replicas. See [producer timeouts](architecture.md#kafka-producer). |
 | `delivery.guarantee` | Use `at_least_once`. |
 | `metrics.enabled` | Boolean. Defaults to false. |

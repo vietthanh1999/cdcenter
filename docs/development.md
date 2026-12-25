@@ -17,6 +17,20 @@ Configuration validated. Connectors: 1. Streaming is not available yet.
 
 On success, stderr receives one JSON record per connector with time, level, message, component and connector name. An invalid configuration exits with status 1. No connector is reported as validated until all checks pass.
 
+## Production image
+
+Build the image from the repository root, then mount a configuration file at `/etc/cdconnector/config.yaml`, the path read by the default command.
+
+```sh
+docker build -t cdconnector:local .
+docker run --rm \
+  -e POSTGRES_DSN='postgres://localhost/commerce' \
+  -v "$PWD/configs/example.yaml:/etc/cdconnector/config.yaml:ro" \
+  cdconnector:local
+```
+
+The container validates the configuration and exits, like the local binary. Pass credentials through environment variables referenced in the YAML. The process runs as UID 65532, so that user must be able to read the mounted file. The image includes public CA certificates and has no shell. Run `make docker-check` to build it and test these properties.
+
 ## Checkpoint tests
 
 Run `go test -race -count=1 ./internal/checkpoint` to exercise the [per-session progress rules](architecture.md#checkpoints-and-recovery) without services. Tests cover independent connectors, duplicate and stale updates, in-flight feedback and concurrent snapshots.
@@ -66,6 +80,7 @@ The [documentation workflow](../.github/workflows/docs.yml) also runs `make docs
 | `make kafka-check` | Start Kafka and verify producer delivery with the race detector. |
 | `make postgres-check` | Start PostgreSQL and test SQL, replication connections, outbox publications, logical slots, streaming and pgoutput decoding with the race detector. |
 | `make capture-check` | Verify committed outbox capture in a fresh PostgreSQL 17 Testcontainers instance with the race detector. |
+| `make docker-check` | Build the production image and run its smoke test. |
 | `make dev-check` | Start the local stack and run the transaction checks. |
 | `make dev-down` | Stop the local stack while retaining volumes. |
 
@@ -139,6 +154,8 @@ The test removes the temporary services and Kafka volume. Run `make capture-chec
 ## Kafka producer check
 
 Run `make kafka-check` with Docker Compose. The [integration test](../internal/sink/kafka/producer_integration_test.go) creates a temporary topic with three partitions and sends `OrderPaid` and `OrderShipped` with different event IDs through a custom topic template. An independent consumer verifies that both records carry key `1001` and arrive in order on the same partition. The relay waits for broker callbacks before closing the producer and checks each transaction reference, row index and event ID. A second attempt sends the payment again, then encounters invalid JSON. The test verifies that the accepted payment reaches Kafka with its headers and the transaction still fails. The consumer checks all three envelopes and their headers. The test deletes its topic. Run `make dev-down` to stop the services.
+
+The [batching test](../internal/sink/kafka/batching_integration_test.go) in the same target sends 300 events with each compression mode. A consumer reads them back in order. The test then inspects the stored batches for the codec, the record count and the configured size limit.
 
 The target uses `127.0.0.1:29092` by default. Set `CDC_KAFKA_PORT` before starting Compose to change the host port. The example connector’s `kafka:9092` address is for the Compose network.
 

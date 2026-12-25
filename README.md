@@ -76,6 +76,15 @@ The [example connector](configs/example.yaml) uses the topic template `commerce.
 | Event type | `OrderPaid` | Identify the business event within the stream |
 | Header | `correlation_id=checkout-42` | Correlate the event with the checkout request |
 
+The producer batches and compresses records. The example connector sets these [batching options](docs/configuration.md).
+
+```yaml
+producer:
+  batch_size: 131072 # 128 KiB
+  linger: 10ms
+  compression: zstd
+```
+
 Each connector uses **JSON** by default without a Schema Registry. Omit `serialization` or set `serialization.format` to `json`. For **Apache Avro**, [pre-register a writer schema](docs/configuration.md#avro-writers) in an external Schema Registry and use a separate topic. See the [JSON example and schema rules](docs/architecture.md#kafka-contract).
 
 ## Documentation
