@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pglogrepl"
 
+	"github.com/vietthanh1999/cdconnector/internal/checkpoint"
+
 	"github.com/vietthanh1999/cdconnector/internal/config"
 )
 
@@ -100,5 +102,29 @@ func TestInvalidTransactionLimits(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "limits must be positive") {
 			t.Fatalf("expected invalid limits error, got %v", err)
 		}
+	}
+}
+
+func TestOpenTransactionIgnoresKeepalive(t *testing.T) {
+	progress := checkpoint.StartSession(100)
+	progress.SetIdleHandler(func(idleLSN, _ uint64) error { return progress.UpdateCandidateLSN(idleLSN) })
+	buffer := transactionBuffer{limits: TransactionLimits{MaxRows: 1, MaxBytes: 1}}
+	if _, err := buffer.consumeMessage(MappedMessage{Begin: &pglogrepl.BeginMessage{Xid: 1, FinalLSN: 200}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := buffer.submitIdlePosition(progress, 300, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := progress.ReadProgress(); got.CandidateLSN != 100 || got.ReadLSN != 100 {
+		t.Fatalf("keepalive moved progress inside a transaction: %+v", got)
+	}
+	if _, err := buffer.consumeMessage(MappedMessage{Commit: &pglogrepl.CommitMessage{CommitLSN: 200, TransactionEndLSN: 210}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := buffer.submitIdlePosition(progress, 300, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := progress.ReadProgress().CandidateLSN; got != 300 {
+		t.Fatalf("candidate = %d after commit, want 300", got)
 	}
 }

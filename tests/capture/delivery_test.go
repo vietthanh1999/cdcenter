@@ -91,13 +91,13 @@ func checkSlotFeedback(t *testing.T, connector config.Connector, want pglogrepl.
 			t.Fatal(err)
 		}
 		position, err := pglogrepl.ParseLSN(text)
-		if err != nil || position > want {
-			t.Fatalf("slot confirmed %s beyond %s, error %v", text, want, err)
+		if err != nil {
+			t.Fatalf("slot confirmed %q: %v", text, err)
 		}
 		return position
 	}
 	confirmed := readPosition()
-	if confirmed == want {
+	if confirmed >= want {
 		t.Fatal("the slot has no history to deliver")
 	}
 	startSession := func(progress *checkpoint.Manager) postgres.EventHandler {
@@ -125,7 +125,7 @@ func checkSlotFeedback(t *testing.T, connector config.Connector, want pglogrepl.
 	go func() {
 		done <- postgres.RunEventStream(streamCtx, connector.Source, connector.Outbox, postgres.TransactionLimits{MaxRows: 10, MaxBytes: 65536}, relay.BuildRetryPolicy(), startSession)
 	}()
-	for confirmed != want {
+	for confirmed < want {
 		select {
 		case err := <-done:
 			t.Fatalf("stream stopped at %s: %v", confirmed, err)

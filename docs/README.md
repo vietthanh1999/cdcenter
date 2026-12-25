@@ -48,6 +48,7 @@ The [CDConnector wordmark](brand/cdconnector.png) uses indigo lettering and an o
 - [0005 · Order by aggregate](adr/0005-ordering.md)
 - [0006 · Keep infrastructure dependencies at package boundaries](adr/0006-packages.md)
 - [0007 · Select JSON or Avro per connector](adr/0007-event-formats.md)
+- [0008 · Advance idle slots from keepalives](adr/0008-idle-slot-advance.md)
 
 ## Keeping the contract current
 

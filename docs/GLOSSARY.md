@@ -28,7 +28,7 @@
 
 **ACK coordinator** — The per-session component that advances the checkpoint through the consecutive prefix of fully delivered transactions.
 
-**Candidate LSN** — The transaction end position eligible for feedback. Reading more WAL alone leaves this position unchanged.
+**Candidate LSN** — The position eligible for feedback. It is the end of an acknowledged transaction, or a keepalive position received with nothing left to acknowledge. Reading more WAL alone leaves this position unchanged.
 
 **Progress report** — The session-bound snapshot of a candidate LSN selected for a feedback write. It retains that position even if the candidate advances during the write.
 

@@ -23,7 +23,12 @@ type Progress struct {
 type Manager struct {
 	mu       sync.Mutex
 	progress Progress
+	idle     IdleHandler
 }
+
+// IdleHandler decides whether an idle position becomes the candidate LSN.
+// deliveredLSN ends the latest transaction passed to the event handler, or is 0.
+type IdleHandler func(idleLSN, deliveredLSN uint64) error
 
 // StartSession seeds all positions from the slot's confirmed LSN.
 // On reconnect use a new manager so old reports cannot affect the new session.
@@ -41,7 +46,7 @@ func (m *Manager) ReadProgress() Progress {
 	return m.progress
 }
 
-// UpdateReadLSN records consumed WAL, never the server's advertised WAL end.
+// UpdateReadLSN records consumed WAL, never the WAL end advertised in a data frame.
 func (m *Manager) UpdateReadLSN(lsn uint64) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -53,7 +58,7 @@ func (m *Manager) UpdateReadLSN(lsn uint64) error {
 }
 
 // UpdateCandidateLSN accepts the end of a contiguous, fully acknowledged
-// transaction prefix. The caller must establish that prefix before calling.
+// transaction prefix, or an idle position with nothing left to acknowledge. The caller must establish that prefix before calling.
 func (m *Manager) UpdateCandidateLSN(endLSN uint64) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -65,6 +70,33 @@ func (m *Manager) UpdateCandidateLSN(endLSN uint64) error {
 	}
 	m.progress.CandidateLSN = endLSN
 	return nil
+}
+
+// SetIdleHandler connects the session's only candidate writer. Without one, idle
+// positions never change progress.
+func (m *Manager) SetIdleHandler(handle IdleHandler) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.idle = handle
+}
+
+// SubmitIdlePosition offers a keepalive position to the candidate writer. The
+// reader may call it only with no transaction open, after every transaction that
+// ends at or before idleLSN reached the event handler. Positions at or below the
+// candidate are ignored, since a server rereading old WAL can report them.
+func (m *Manager) SubmitIdlePosition(idleLSN, deliveredLSN uint64) error {
+	m.mu.Lock()
+	handle := m.idle
+	if handle == nil || idleLSN <= m.progress.CandidateLSN {
+		m.mu.Unlock()
+		return nil
+	}
+	// The candidate may not pass the read position, so move that first.
+	m.progress.ReadLSN = max(m.progress.ReadLSN, idleLSN)
+	m.mu.Unlock()
+	// The handler locks its own state before this manager. Holding mu here would
+	// reverse that order.
+	return handle(idleLSN, deliveredLSN)
 }
 
 // Report captures the exact boundary selected for one feedback write.

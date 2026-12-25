@@ -28,7 +28,7 @@ Phiên bắt đầu ở 100 và outbox im lặng. Bảng khác ghi WAL tới 500
 
 `relay.Coordinator` vẫn là nơi duy nhất ghi candidate LSN. Bộ đọc giao dịch chỉ đề xuất vị trí keepalive qua `checkpoint.Manager`, kèm điểm kết thúc của giao dịch cuối cùng đã chuyển cho handler. Bộ điều phối nhận đề xuất khi đã đăng ký giao dịch đó và không còn giao dịch chờ. Read LSN được nâng trước candidate nên thứ tự `ReportedLSN ≤ CandidateLSN ≤ ReadLSN` được giữ.
 
-Keepalive được xử lý cùng goroutine và đúng thứ tự với các frame WAL. Lý do vị trí này an toàn được ghi trong ADR 0008, bổ sung cho [ADR 0003](../adr/0003-delivery.md).
+Keepalive được xử lý cùng goroutine và đúng thứ tự với các frame WAL. Lý do vị trí này an toàn được ghi trong [ADR 0008](../adr/0008-idle-slot-advance.md), bổ sung cho [ADR 0003](../adr/0003-delivery.md).
 
 ## 6. Phạm vi loại trừ
 
@@ -36,10 +36,10 @@ Giám sát WAL bị giữ thuộc [#44](https://github.com/vietthanh1999/cdconne
 
 ## 7. Tiêu chí nghiệm thu
 
-- [ ] Khi outbox im lặng và bảng khác ghi liên tục, `confirmed_flush_lsn` tiếp tục tiến lên.
-- [ ] Một lần giao đang bị giữ vẫn ngăn slot vượt qua giao dịch của nó, kể cả khi có keepalive đến sau.
-- [ ] Giao dịch outbox còn mở trong lúc slot tiến lên vẫn được giao sau khi commit, kể cả sau khi kết nối lại.
-- [ ] Keepalive giữa giao dịch, vị trí cũ và giao dịch chưa đăng ký không làm candidate tiến lên.
+- [x] Khi outbox im lặng và bảng khác ghi liên tục, `confirmed_flush_lsn` tiếp tục tiến lên.
+- [x] Một lần giao đang bị giữ vẫn ngăn slot vượt qua giao dịch của nó, kể cả khi có keepalive đến sau.
+- [x] Giao dịch outbox còn mở trong lúc slot tiến lên vẫn được giao sau khi commit, kể cả sau khi kết nối lại.
+- [x] Keepalive giữa giao dịch, vị trí cũ và giao dịch chưa đăng ký không làm candidate tiến lên.
 
 ## 8. Chiến lược kiểm thử
 

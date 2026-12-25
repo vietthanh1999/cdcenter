@@ -40,7 +40,7 @@ func startFrames(t *testing.T, conn *pgconn.PgConn, progress *checkpoint.Manager
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	done := make(chan error, 1)
-	go func() { done <- receiveFrames(ctx, conn, progress, timing, handle) }()
+	go func() { done <- receiveFrames(ctx, conn, progress, timing, handle, nil) }()
 	return done
 }
 
@@ -81,7 +81,7 @@ func TestServerRequestReceivesPromptStatus(t *testing.T) {
 	startFrames(t, conn, progress, streamTiming{status: time.Hour, silence: time.Hour}, discardFrame)
 	keepalive := make([]byte, 18)
 	keepalive[0] = 'k'
-	binary.BigEndian.PutUint64(keepalive[1:], 500) // Advertised WAL is not safe progress.
+	binary.BigEndian.PutUint64(keepalive[1:], 500) // Not progress without a transaction reader.
 	keepalive[17] = 1
 	writeFrame(t, server, encodeFrame(keepalive))
 	expectStatus(t, server, 100)
@@ -163,7 +163,7 @@ func TestCancellationStopsIdleStream(t *testing.T) {
 	conn, _ := openFakeStream(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
-	err := receiveFrames(ctx, conn, checkpoint.StartSession(100), streamTiming{status: time.Hour, silence: time.Hour}, discardFrame)
+	err := receiveFrames(ctx, conn, checkpoint.StartSession(100), streamTiming{status: time.Hour, silence: time.Hour}, discardFrame, nil)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("got %v, want deadline exceeded", err)
 	}
@@ -203,4 +203,23 @@ func TestSilentServerLosesConnection(t *testing.T) {
 	if err := <-done; !errors.Is(err, ErrTransient) || !requested {
 		t.Fatalf("error %v, reply requested %t", err, requested)
 	}
+}
+
+func TestKeepalivePrecedesReply(t *testing.T) {
+	conn, server := openFakeStream(t)
+	progress := checkpoint.StartSession(100)
+	progress.SetIdleHandler(func(idleLSN, _ uint64) error { return progress.UpdateCandidateLSN(idleLSN) })
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() {
+		_ = receiveFrames(ctx, conn, progress, streamTiming{status: time.Hour, silence: time.Hour}, discardFrame, func(position pglogrepl.LSN) error {
+			return progress.SubmitIdlePosition(uint64(position), 0)
+		})
+	}()
+	keepalive := make([]byte, 18)
+	keepalive[0] = 'k'
+	binary.BigEndian.PutUint64(keepalive[1:], 500)
+	keepalive[17] = 1
+	writeFrame(t, server, encodeFrame(keepalive))
+	expectStatus(t, server, 500)
 }
