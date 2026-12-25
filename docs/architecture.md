@@ -41,7 +41,9 @@ The current executable validates configuration and exits. The entry point constr
 
 ### Relay integration
 
-Connector lifecycle, bounded queues, ordered workers and shutdown coordination are planned for the relay. The relay defines the interfaces it consumes. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. The [ACK coordinator](#acknowledgment-coordination) establishes the contiguous delivery prefix before updating the checkpoint manager.
+Connector lifecycle, bounded queues and shutdown coordination are planned for the relay. The relay defines the interfaces it consumes. Keep PostgreSQL and Kafka client types inside their respective packages. A delivery report must identify the original transaction and record even when reports arrive out of order. The [ACK coordinator](#acknowledgment-coordination) establishes the contiguous delivery prefix before updating the checkpoint manager.
+
+[`relay.ProcessRecords`](../internal/relay/dispatcher.go) distributes records across a fixed set of workers by a stable hash of aggregate type and ID. Records of one aggregate run one at a time in input order. The capacity covers queued and active records across all workers and must be at least the worker count. The first error or a canceled context stops every worker and drops queued records. The dispatcher is not connected to a sink yet. The [sink contract](#sink-contract) requires serialized calls, so workers cannot share a sink directly.
 
 ## PostgreSQL sessions
 
