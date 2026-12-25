@@ -163,6 +163,32 @@ func TestProducerConfig(t *testing.T) {
 	}
 }
 
+func TestProducerLimits(t *testing.T) {
+	for _, size := range []int{512, 100 << 20} {
+		for _, linger := range []time.Duration{0, time.Minute} {
+			cfg := buildConfig("127.0.0.1:1")
+			cfg.Producer.BatchSize, cfg.Producer.Linger = size, linger
+			client, err := createProducer(cfg, time.Second)
+			if err != nil {
+				t.Errorf("batch size %d, linger %s: %v", size, linger, err)
+				continue
+			}
+			client.Close()
+		}
+	}
+	for field, change := range map[string]func(*config.Producer){
+		"batch_size":  func(p *config.Producer) { p.BatchSize = 0 },
+		"linger":      func(p *config.Producer) { p.Linger = -time.Millisecond },
+		"compression": func(p *config.Producer) { p.Compression = "brotli" },
+	} {
+		cfg := buildConfig("127.0.0.1:1")
+		change(&cfg.Producer)
+		if _, err := OpenProducer(t.Context(), cfg, config.Serialization{}); err == nil || !strings.Contains(err.Error(), "sink.producer."+field) {
+			t.Errorf("%s: expected a field error before broker startup, got %v", field, err)
+		}
+	}
+}
+
 func TestProducerTopicTemplate(t *testing.T) {
 	cfg := buildConfig("127.0.0.1:1")
 	cfg.TopicTemplate = "{{schema}}.{{table}}"
