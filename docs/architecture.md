@@ -219,7 +219,7 @@ Call `WaitForDelivery(ctx)` on the handle even after a submission error. It wait
 | A broker rejects one record | The wait returns an error even if every other callback succeeds. A successful flush cannot reverse the failure. |
 | A later transaction succeeds first | Its result belongs only to that attempt. The [ACK coordinator](#acknowledgment-coordination) holds the checkpoint behind the earlier transaction. |
 
-Keep event data immutable until the accepted callbacks finish. A retry can duplicate an earlier successful record. Consumers should deduplicate by event ID. The encoder path propagates errors without a fallback. The [delivery test](development.md#outbox-delivery-check) verifies both formats against disposable services.
+Keep event data immutable until the accepted callbacks finish. A retry can duplicate an earlier successful record. Every copy carries the application's original event ID and version in both formats, even when the row arrives at a different LSN or row index. A blank ID is rejected, never replaced. Consumers should deduplicate by event ID. The encoder path propagates errors without a fallback. The [delivery test](development.md#outbox-delivery-check) verifies both formats against disposable services.
 
 ## Delivery retry
 

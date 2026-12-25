@@ -29,10 +29,10 @@ Lệnh replay thuộc [#46](https://github.com/vietthanh1999/cdconnector/issues/
 
 ## 7. Tiêu chí nghiệm thu
 
-- [ ] Một dòng outbox được giao lặp giữ nguyên event_id, kể cả khi LSN và vị trí dòng khác nhau.
-- [ ] Hai sự kiện của cùng aggregate giữ hai ID khác nhau.
-- [ ] Bản ghi JSON và Avro sau khi giải mã đều giữ ID và phiên bản gốc của ứng dụng.
-- [ ] ID thiếu hoặc trống bị cả hai bộ mã hóa từ chối và không tạo ra giá trị nào.
+- [x] Một dòng outbox được giao lặp giữ nguyên event_id, kể cả khi LSN và vị trí dòng khác nhau.
+- [x] Hai sự kiện của cùng aggregate giữ hai ID khác nhau.
+- [x] Bản ghi JSON và Avro sau khi giải mã đều giữ ID và phiên bản gốc của ứng dụng.
+- [x] ID thiếu hoặc trống bị cả hai bộ mã hóa từ chối và không tạo ra giá trị nào.
 
 ## 8. Chiến lược kiểm thử
 
