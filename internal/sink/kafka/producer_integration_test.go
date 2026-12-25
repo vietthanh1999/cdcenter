@@ -36,29 +36,7 @@ func TestProducerDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer consumer.Close()
-	create := kmsg.NewPtrCreateTopicsRequest()
-	create.Topics = []kmsg.CreateTopicsRequestTopic{{Topic: topic, NumPartitions: 3, ReplicationFactor: 1}}
-	response, err := create.RequestWith(ctx, consumer)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := kerr.ErrorForCode(response.Topics[0].ErrorCode); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		cleanup, stop := context.WithTimeout(context.Background(), 10*time.Second)
-		defer stop()
-		request := kmsg.NewPtrDeleteTopicsRequest()
-		request.Topics = []kmsg.DeleteTopicsRequestTopic{{Topic: &topic}}
-		response, err := request.RequestWith(cleanup, consumer)
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		if err := kerr.ErrorForCode(response.Topics[0].ErrorCode); err != nil {
-			t.Error(err)
-		}
-	}()
+	defer createTopic(ctx, t, consumer, topic, 3)()
 	cfg := buildConfig(broker)
 	cfg.TopicTemplate = domain + ".{{aggregate_type}}.events.v1"
 	producer, err := OpenProducer(ctx, cfg, config.Serialization{})
@@ -154,6 +132,34 @@ func checkDeliveredRows(t *testing.T, source relay.TransactionRef, events []outb
 		want := relay.DeliveryResult{Transaction: source, Index: i, EventID: events[i].ID}
 		if result != want {
 			t.Fatalf("row %d: got %+v, want %+v", i, result, want)
+		}
+	}
+}
+
+// createTopic returns a cleanup that the caller must run before closing client.
+func createTopic(ctx context.Context, t *testing.T, client *kgo.Client, topic string, partitions int32) func() {
+	t.Helper()
+	create := kmsg.NewPtrCreateTopicsRequest()
+	create.Topics = []kmsg.CreateTopicsRequestTopic{{Topic: topic, NumPartitions: partitions, ReplicationFactor: 1}}
+	response, err := create.RequestWith(ctx, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := kerr.ErrorForCode(response.Topics[0].ErrorCode); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 10*time.Second)
+		defer stop()
+		request := kmsg.NewPtrDeleteTopicsRequest()
+		request.Topics = []kmsg.DeleteTopicsRequestTopic{{Topic: &topic}}
+		response, err := request.RequestWith(cleanup, client)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if err := kerr.ErrorForCode(response.Topics[0].ErrorCode); err != nil {
+			t.Error(err)
 		}
 	}
 }

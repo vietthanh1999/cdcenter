@@ -34,10 +34,10 @@ Không thêm trường YAML, mức nén, giới hạn bộ đệm hay cấu hìn
 ## 7. Tiêu chí nghiệm thu
 
 - [ ] README có ví dụ cấu hình 128 KiB, 10 ms và Zstd.
-- [ ] Giá trị sai bị từ chối trước khi kết nối. Giá trị ở hai đầu giới hạn được chấp nhận.
-- [ ] Consumer độc lập đọc đủ, đúng thứ tự và đúng kiểu nén với mọi giá trị `compression`, kể cả khi bỏ trống.
-- [ ] Nhiều sự kiện được gom chung và không lô nào vượt `batch_size` trước khi nén.
-- [ ] Tài liệu cấu hình nêu đơn vị, giới hạn và mặc định.
+- [x] Giá trị sai bị từ chối trước khi kết nối. Giá trị ở hai đầu giới hạn được chấp nhận.
+- [x] Consumer độc lập đọc đủ, đúng thứ tự và đúng kiểu nén với mọi giá trị `compression`, kể cả khi bỏ trống.
+- [x] Nhiều sự kiện được gom chung và không lô nào vượt `batch_size` trước khi nén.
+- [x] Tài liệu cấu hình nêu đơn vị, giới hạn và mặc định.
 
 ## 8. Chiến lược kiểm thử
 
