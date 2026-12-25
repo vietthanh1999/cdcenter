@@ -95,14 +95,21 @@ The reader requests `pgoutput` protocol version 1. It passes each WAL frame to a
 
 ### Status feedback
 
-The reader sends the session's candidate LSN to PostgreSQL every second and immediately when a keepalive requests a reply. It uses that position for write, flush and apply. Neither receipt, the server WAL end nor a successful handler call advances it. Only [acknowledged transactions](#acknowledgment-coordination) do.
+The reader sends the session's candidate LSN to PostgreSQL every second and immediately when a keepalive requests a reply. It uses that position for write, flush and apply. Neither receipt nor a successful handler call advances it. Only [acknowledged transactions](#acknowledgment-coordination) and [idle positions](#idle-slots) do.
 
 For example, start at 100 and receive transactions ending at 120 and 140. If only the second is delivered, every status still reports 100. After the first is delivered, the next status reports 140 and the slot's `confirmed_flush_lsn` follows.
 
 - A successful write updates `ReportedLSN`. A failed write leaves it unchanged and stops the reader.
 - A confirmed position cannot move back. Keep outbox rows for as long as you may need to replay them.
 - Stopping the reader does not send a final status. Events delivered since the last one can arrive again.
-- The slot stays still while the outbox is quiet, even if other tables write WAL. PostgreSQL 15 and later omit transactions without outbox inserts from the stream. Monitor retained WAL.
+
+#### Idle slots
+
+PostgreSQL 15 and later omit transactions without outbox inserts from the stream. To keep a quiet outbox from retaining WAL, `ReadTransactions` offers the position of each keepalive to the ACK coordinator. The coordinator accepts it only when no transaction is open, buffered or awaiting acknowledgment. [ADR 0008](adr/0008-idle-slot-advance.md) explains why that position is safe.
+
+For example, a held transaction ending at 620 keeps the slot below 620 even when a keepalive reports 900. After its delivery, a later keepalive moves the slot to 900. The slot can therefore pass the end of the last outbox transaction.
+
+A handler without a coordinator never advances the slot. A long-running PostgreSQL transaction or an undelivered event still retains WAL, so keep monitoring it.
 
 Cancellation interrupts network I/O. Handler failures, malformed frames and server errors stop the reader. Once streaming starts, exit closes the replication session to release the slot. The caller still closes the connection pair and opens a fresh pair before retrying.
 
@@ -125,7 +132,7 @@ For example, event 1 is confirmed and event 2 is waiting for Kafka when the conn
 
 Waits follow the [delivery retry](#delivery-retry) policy, and `OnRetry` reports each cause. A session that lasts at least the maximum delay resets the wait. Each connection attempt is limited to 30 seconds. Attempts are unlimited, so alert on repeated retries. A slot that another consumer holds permanently also looks like a temporary failure.
 
-A normal PostgreSQL shutdown waits until the connected reader confirms all WAL sent to it. Stop the connector before planned maintenance. Otherwise an undelivered event, or later WAL from outside the outbox on an [idle slot](https://github.com/vietthanh1999/cdconnector/issues/95), can delay the shutdown until the service manager forces it. The stream then resumes from the confirmed position.
+A normal PostgreSQL shutdown waits until the connected reader confirms all WAL sent to it. Stop the connector before planned maintenance. Otherwise an undelivered event can delay the shutdown until the service manager forces it. The stream then resumes from the confirmed position.
 
 ### Graceful shutdown
 
@@ -328,8 +335,8 @@ A log sequence number (LSN) marks a WAL position. The [checkpoint manager](../in
 
 | Position | What moves it |
 | --- | --- |
-| `ReadLSN` | `ReadTransactions` calls `UpdateReadLSN` at each commit before its handler runs. The server's advertised WAL end may be further ahead. |
-| `CandidateLSN` | `UpdateCandidateLSN` accepts a transaction end LSN after the caller establishes that every required delivery through that transaction succeeded. |
+| `ReadLSN` | `ReadTransactions` calls `UpdateReadLSN` at each commit before its handler runs. A keepalive outside a transaction also moves it when a coordinator is attached. |
+| `CandidateLSN` | `UpdateCandidateLSN` accepts a transaction end LSN after the caller establishes that every required delivery through that transaction succeeded. The coordinator also applies [idle positions](#idle-slots). |
 | `ReportedLSN` | After a successful write, `ReadStream` passes the exact report used for that write to `UpdateReportedLSN`. The slot may still confirm a different position on reconnect. |
 
 Snapshots satisfy `ReportedLSN ≤ CandidateLSN ≤ ReadLSN`. Equal updates succeed. Regressions, candidates beyond the read position and reports from other sessions fail without changing progress.

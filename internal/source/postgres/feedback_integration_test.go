@@ -111,7 +111,11 @@ func TestHeldDeliveryBlocksSlotUntilAcknowledged(t *testing.T) {
 	applyBatchResults(coordinator, held)
 	waitForConfirmedLSN(t, ctx, observer, slot, finished.EndLSN)
 	stopStream()
-	checkReleasedSlot(t, observer, slot, finished.EndLSN)
+	waitForReleasedSlot(t, ctx, observer, slot)
+	resumed := readConfirmedLSN(t, ctx, observer, slot)
+	if resumed < finished.EndLSN {
+		t.Fatalf("slot moved back to %s from %s", resumed, finished.EndLSN)
+	}
 
 	// A session from before the disconnect cannot be reused.
 	stale, err := OpenSessions(ctx, connector.Source.DSN)
@@ -125,7 +129,7 @@ func TestHeldDeliveryBlocksSlotUntilAcknowledged(t *testing.T) {
 	}
 
 	insertEvent("AfterReconnect")
-	_, batches, stopStream = openStream(finished.EndLSN)
+	_, batches, stopStream = openStream(resumed)
 	defer stopStream()
 	if next := receiveBatch(batches); len(next.Events) != 1 || next.Events[0].EventType != "AfterReconnect" {
 		t.Fatalf("confirmed events were replayed: %+v", next)
@@ -145,15 +149,14 @@ func readConfirmedLSN(t *testing.T, ctx context.Context, c *Connections, slot st
 	return lsn
 }
 
+// waitForConfirmedLSN waits until the slot reaches want. Keepalives can move an
+// idle slot further, so callers check held transactions separately.
 func waitForConfirmedLSN(t *testing.T, ctx context.Context, c *Connections, slot string, want pglogrepl.LSN) {
 	t.Helper()
 	for {
 		got := readConfirmedLSN(t, ctx, c, slot)
-		if got == want {
+		if got >= want {
 			return
-		}
-		if got > want {
-			t.Fatalf("slot reached %s, beyond %s", got, want)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}

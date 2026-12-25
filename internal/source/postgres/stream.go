@@ -33,6 +33,7 @@ var ErrStaleSession = errors.New("postgres: checkpoint session does not match th
 // must honor ctx. Once started, the replication session is closed on exit.
 // While reading, it reports the session's candidate LSN to PostgreSQL every
 // second and whenever the server asks. It is the only writer of the reported LSN.
+// Keepalive positions count as progress only under ReadTransactions.
 func (c *Connections) ReadStream(ctx context.Context, slot, publication string, progress *checkpoint.Manager, handle func(context.Context, pglogrepl.XLogData) error) error {
 	if handle == nil || progress == nil || !isValidName(publication) {
 		return errors.New("postgres: stream requires a publication name, checkpoint session and handler")
@@ -72,13 +73,14 @@ func (c *Connections) ReadStream(ctx context.Context, slot, publication string, 
 	if err != nil {
 		return formatSetupError(ctx, formatStreamError(startup, "start", err))
 	}
-	return receiveFrames(ctx, conn, progress, streamTiming{status: statusInterval, silence: silenceLimit}, handle)
+	return receiveFrames(ctx, conn, progress, streamTiming{status: statusInterval, silence: silenceLimit}, handle, c.handleKeepalive)
 }
 
 // receiveFrames owns all reads and writes after streaming starts. It reports
 // progress between messages, so a slow handler also delays feedback. Time spent
-// in the handler does not count as server silence.
-func receiveFrames(ctx context.Context, conn *pgconn.PgConn, progress *checkpoint.Manager, timing streamTiming, handle func(context.Context, pglogrepl.XLogData) error) error {
+// in the handler does not count as server silence. A non-nil handleKeepalive
+// receives each keepalive position in wire order, before any requested reply.
+func receiveFrames(ctx context.Context, conn *pgconn.PgConn, progress *checkpoint.Manager, timing streamTiming, handle func(context.Context, pglogrepl.XLogData) error, handleKeepalive func(pglogrepl.LSN) error) error {
 	due := time.Now().Add(timing.status)
 	received := time.Now()
 	for {
@@ -108,11 +110,16 @@ func receiveFrames(ctx context.Context, conn *pgconn.PgConn, progress *checkpoin
 		received = time.Now()
 		switch m := msg.(type) {
 		case *pgproto3.CopyData:
-			frame, reply, err := parseFrame(m.Data)
+			frame, keepalive, err := parseFrame(m.Data)
 			if err != nil {
 				return err
 			}
-			if reply {
+			if keepalive != nil && handleKeepalive != nil {
+				if err := handleKeepalive(keepalive.ServerWALEnd); err != nil {
+					return err
+				}
+			}
+			if keepalive != nil && keepalive.ReplyRequested {
 				if err := sendStatusFeedback(ctx, conn, progress, false); err != nil {
 					return err
 				}
@@ -137,8 +144,8 @@ func receiveFrames(ctx context.Context, conn *pgconn.PgConn, progress *checkpoin
 	}
 }
 
-// sendStatusFeedback reports the candidate LSN. Received WAL and the server's
-// WAL end are not acknowledgments, so neither may reach PostgreSQL as progress.
+// sendStatusFeedback reports the candidate LSN. Received WAL and the WAL end of a
+// data frame are not acknowledgments, so neither may reach PostgreSQL as progress.
 func sendStatusFeedback(ctx context.Context, conn *pgconn.PgConn, progress *checkpoint.Manager, requestReply bool) error {
 	report := progress.BuildProgressReport()
 	safe := pglogrepl.LSN(report.GetLSN())
@@ -152,27 +159,27 @@ func sendStatusFeedback(ctx context.Context, conn *pgconn.PgConn, progress *chec
 	return progress.UpdateReportedLSN(report)
 }
 
-func parseFrame(data []byte) (*pglogrepl.XLogData, bool, error) {
+func parseFrame(data []byte) (*pglogrepl.XLogData, *pglogrepl.PrimaryKeepaliveMessage, error) {
 	if len(data) == 0 {
-		return nil, false, errors.New("postgres: empty replication frame")
+		return nil, nil, errors.New("postgres: empty replication frame")
 	}
 	switch data[0] {
 	case pglogrepl.PrimaryKeepaliveMessageByteID:
 		k, err := pglogrepl.ParsePrimaryKeepaliveMessage(data[1:])
 		if err != nil {
-			return nil, false, errors.New("postgres: invalid keepalive")
+			return nil, nil, errors.New("postgres: invalid keepalive")
 		}
-		return nil, k.ReplyRequested, nil
+		return nil, &k, nil
 	case pglogrepl.XLogDataByteID:
 		frame, err := pglogrepl.ParseXLogData(data[1:])
 		if err != nil || len(frame.WALData) == 0 {
-			return nil, false, errors.New("postgres: invalid WAL frame")
+			return nil, nil, errors.New("postgres: invalid WAL frame")
 		}
 		// pgconn reuses the receive buffer on the next read.
 		frame.WALData = bytes.Clone(frame.WALData)
-		return &frame, false, nil
+		return &frame, nil, nil
 	default:
-		return nil, false, errors.New("postgres: unknown replication frame")
+		return nil, nil, errors.New("postgres: unknown replication frame")
 	}
 }
 

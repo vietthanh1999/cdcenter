@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pglogrepl"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -17,6 +18,8 @@ import (
 type Connections struct {
 	sql         *pgx.Conn
 	replication *pgconn.PgConn
+	// handleKeepalive is set by ReadTransactions for the duration of its stream.
+	handleKeepalive func(pglogrepl.LSN) error
 }
 
 // OpenSessions establishes both sessions or closes any session opened during startup.

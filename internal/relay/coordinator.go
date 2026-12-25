@@ -23,7 +23,7 @@ type Coordinator struct {
 	mu         sync.Mutex
 	connector  string
 	progress   *checkpoint.Manager
-	registered uint64 // End LSN of the latest registered transaction.
+	registered uint64 // Latest registered transaction end or accepted idle position.
 	pending    []pendingTransaction
 }
 
@@ -34,13 +34,31 @@ type pendingTransaction struct {
 }
 
 // StartCoordinator begins at the session's candidate LSN. On reconnect use a new
-// coordinator with a new checkpoint session.
+// coordinator with a new checkpoint session. The coordinator also decides on the
+// idle positions that the session's reader offers.
 func StartCoordinator(connector string, progress *checkpoint.Manager) *Coordinator {
-	return &Coordinator{
+	c := &Coordinator{
 		connector:  connector,
 		progress:   progress,
 		registered: progress.ReadProgress().CandidateLSN,
 	}
+	progress.SetIdleHandler(c.applyIdlePosition)
+	return c
+}
+
+// applyIdlePosition moves the candidate only when every delivered transaction is
+// registered and acknowledged. Otherwise a later keepalive offers a new position.
+func (c *Coordinator) applyIdlePosition(idleLSN, deliveredLSN uint64) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.pending) > 0 || deliveredLSN > c.registered || idleLSN <= c.registered {
+		return nil
+	}
+	if err := c.progress.UpdateCandidateLSN(idleLSN); err != nil {
+		return err
+	}
+	c.registered = idleLSN
+	return nil
 }
 
 // RegisterTransaction must precede submission, since callbacks can run inline.

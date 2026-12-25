@@ -13,11 +13,12 @@ import (
 func TestParseKeepalive(t *testing.T) {
 	data := make([]byte, 18)
 	data[0] = 'k'
+	binary.BigEndian.PutUint64(data[1:], 500)
 	for _, flag := range []byte{0, 1} {
 		data[17] = flag
-		frame, reply, err := parseFrame(data)
-		if frame != nil || reply != (flag == 1) || err != nil {
-			t.Fatalf("flag %d: frame %v, reply %v, error %v", flag, frame, reply, err)
+		frame, keepalive, err := parseFrame(data)
+		if frame != nil || err != nil || keepalive == nil || keepalive.ReplyRequested != (flag == 1) || keepalive.ServerWALEnd != 500 {
+			t.Fatalf("flag %d: frame %v, keepalive %v, error %v", flag, frame, keepalive, err)
 		}
 	}
 }
@@ -28,16 +29,16 @@ func TestParseWALPreservesPayload(t *testing.T) {
 	binary.BigEndian.PutUint64(data[1:], 10)
 	binary.BigEndian.PutUint64(data[9:], 20)
 	data[25] = 'I'
-	frame, reply, err := parseFrame(data)
+	frame, keepalive, err := parseFrame(data)
 	data[25] = 0
-	if err != nil || reply || frame == nil || frame.WALStart != 10 || frame.ServerWALEnd != 20 || string(frame.WALData) != "I" {
-		t.Fatalf("unexpected WAL frame %v, reply %v, error %v", frame, reply, err)
+	if err != nil || keepalive != nil || frame == nil || frame.WALStart != 10 || frame.ServerWALEnd != 20 || string(frame.WALData) != "I" {
+		t.Fatalf("unexpected WAL frame %v, keepalive %v, error %v", frame, keepalive, err)
 	}
 }
 
 func TestInvalidStreamFrames(t *testing.T) {
 	for _, data := range [][]byte{nil, {'?'}, {'k'}, {'w'}, append([]byte{'w'}, make([]byte, 24)...)} {
-		if frame, reply, err := parseFrame(data); err == nil || reply || frame != nil {
+		if frame, keepalive, err := parseFrame(data); err == nil || keepalive != nil || frame != nil {
 			t.Errorf("accepted invalid frame %x", data)
 		}
 	}

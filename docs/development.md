@@ -39,7 +39,7 @@ Run `go test -race -count=1 ./internal/relay` for [acknowledgment coordination](
 
 ## Status feedback tests
 
-Run `go test -race -count=1 ./internal/source/postgres` to test [status feedback](architecture.md#status-feedback) against an in-memory server. Tests cover prompt replies, periodic updates, frames split across updates and failed writes. `make postgres-check` holds one delivery, confirms that the slot stays behind it, then reconnects without replaying acknowledged events.
+Run `go test -race -count=1 ./internal/source/postgres` to test [status feedback](architecture.md#status-feedback) against an in-memory server. Tests cover prompt replies, periodic updates, frames split across updates and failed writes. `make postgres-check` holds one delivery, confirms that the slot stays behind it, then reconnects without replaying acknowledged events. It also writes to an unrelated table to check that an [idle slot](architecture.md#idle-slots) advances, that a held delivery stops it and that an outbox transaction left open meanwhile still arrives.
 
 ## Reconnection tests
 
@@ -147,7 +147,7 @@ Run `make e2e-check` with Docker Compose and Testcontainers. The target starts a
 2. Submit the captured batches to `commerce.order.events.v1` as JSON and consume through the marker before starting any registry.
 3. Start Apicurio Registry 3.1.2, pre-register two writers and send the same batches to `commerce.order.events.v2` as Avro. A proxy returns HTTP 503 for the first two lookups of each writer, and delivery must recover in order without a JSON fallback. An intentionally invalid payload must fail without a delivery report or fallback record. For both formats, the candidate LSN must reach each transaction's end only after its results are collected.
 4. The [independent consumer](../tests/capture/delivery_test.go) resolves each framed schema ID and decodes the bytes with goavro. It compares IDs, event types, versions, UTC times, typed payloads, keys and headers. Each fresh single-partition topic must contain the payment at offset zero and the marker at offset one.
-5. Stream the same history again through Kafka with feedback enabled. The slot's `confirmed_flush_lsn` must reach the end of the final transaction without passing it.
+5. Stream the same history again through Kafka with feedback enabled. The slot's `confirmed_flush_lsn` must reach at least the end of the final transaction.
 
 The test removes the temporary services and Kafka volume. Run `make capture-check` for the separate PostgreSQL-only fixture that includes a receipt.
 

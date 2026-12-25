@@ -167,6 +167,11 @@ func TestStreamResumesAfterDisconnect(t *testing.T) {
 	waitForConfirmedLSN(t, ctx, f.observer, f.source.Slot, one.EndLSN)
 	f.insertEvent(t, ctx, "Two")
 	held := receiveValue(t, ctx, first.batches)
+	// Nothing can move the slot past the held event from here on.
+	safe := first.progress.ReadProgress().CandidateLSN
+	if safe < uint64(one.EndLSN) || safe >= uint64(held.EndLSN) {
+		t.Fatalf("candidate %d outside %s and %s", safe, one.EndLSN, held.EndLSN)
+	}
 
 	f.closeServerSession(t, ctx)
 	receiveValue(t, ctx, disconnected)
@@ -174,9 +179,10 @@ func TestStreamResumesAfterDisconnect(t *testing.T) {
 	close(resume)
 
 	second := receiveValue(t, ctx, sessions)
-	if got := second.progress.ReadProgress().CandidateLSN; got != uint64(one.EndLSN) {
-		t.Fatalf("resumed at %d, want %s", got, one.EndLSN)
+	if got := second.progress.ReadProgress().CandidateLSN; got < uint64(one.EndLSN) || got > safe {
+		t.Fatalf("resumed at %d, want %s to %d", got, one.EndLSN, safe)
 	}
+	resumed := second.progress.ReadProgress().CandidateLSN
 	two, three := receiveValue(t, ctx, second.batches), receiveValue(t, ctx, second.batches)
 	if two.EndLSN != held.EndLSN || two.Events[0].ID != held.Events[0].ID || three.Events[0].EventType != "Three" {
 		t.Fatalf("resumed with %+v then %+v", two, three)
@@ -187,10 +193,10 @@ func TestStreamResumesAfterDisconnect(t *testing.T) {
 		t.Fatalf("old session candidate %d", got)
 	}
 	waitForStatusReplies(t, ctx, f.observer, f.source.Slot, 2)
-	if got := second.progress.ReadProgress().CandidateLSN; got != uint64(one.EndLSN) {
+	if got := second.progress.ReadProgress().CandidateLSN; got < resumed || got >= uint64(two.EndLSN) {
 		t.Fatalf("late result moved the new session to %d", got)
 	}
-	if got := readConfirmedLSN(t, ctx, f.observer, f.source.Slot); got != one.EndLSN {
+	if got := readConfirmedLSN(t, ctx, f.observer, f.source.Slot); got >= two.EndLSN {
 		t.Fatalf("late result moved the slot to %s", got)
 	}
 	second.applyBatch(t, two)
@@ -200,7 +206,10 @@ func TestStreamResumesAfterDisconnect(t *testing.T) {
 	if err := receiveValue(t, ctx, done); !errors.Is(err, context.Canceled) {
 		t.Fatalf("stream ended with %v", err)
 	}
-	checkReleasedSlot(t, f.observer, f.source.Slot, three.EndLSN)
+	waitForInactiveSlot(t, ctx, f)
+	if got := readConfirmedLSN(t, ctx, f.observer, f.source.Slot); got < three.EndLSN {
+		t.Fatalf("slot moved back to %s from %s", got, three.EndLSN)
+	}
 }
 
 func TestReconnectRejectsChangedServerState(t *testing.T) {
@@ -263,8 +272,13 @@ func TestReconnectRejectsChangedServerState(t *testing.T) {
 
 func waitForInactiveSlot(t *testing.T, ctx context.Context, f *recoveryFixture) {
 	t.Helper()
+	waitForReleasedSlot(t, ctx, f.observer, f.source.Slot)
+}
+
+func waitForReleasedSlot(t *testing.T, ctx context.Context, c *Connections, slot string) {
+	t.Helper()
 	for active := true; active; time.Sleep(10 * time.Millisecond) {
-		if err := f.observer.sql.QueryRow(ctx, "SELECT active FROM pg_replication_slots WHERE slot_name=$1", f.source.Slot).Scan(&active); err != nil {
+		if err := c.sql.QueryRow(ctx, "SELECT active FROM pg_replication_slots WHERE slot_name=$1", slot).Scan(&active); err != nil {
 			t.Fatal(err)
 		}
 	}
