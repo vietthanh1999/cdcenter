@@ -236,7 +236,7 @@ The sink marks transient errors with `relay.ErrTransient`. If one attempt has bo
 
 A retry resumes each affected aggregate at its first failed row. For rows A1, B1 and A2, a failure of A1 sends A1 and A2 again but not B1. A2 can appear twice, and the final copies are in source order. The franz-go client also retries within its delivery timeout. The relay waits for that final outcome, so two copies of a row are never in flight together.
 
-Retries block the caller. Inside a `ReadEvents` handler they also block [status feedback](#status-feedback). PostgreSQL can close the connection when an outage exceeds `wal_sender_timeout`, 60 seconds by default. The slot stays in place and the events stream again after a [reconnection](#reconnection). A [bounded buffer](https://github.com/vietthanh1999/cdconnector/issues/32) is planned to separate reading from delivery.
+Retries block the caller. Inside a `ReadEvents` handler they also block [status feedback](#status-feedback). PostgreSQL can close the connection when an outage exceeds `wal_sender_timeout`, 60 seconds by default. The slot stays in place and the events stream again after a [reconnection](#reconnection). The [event buffer](#backpressure) can separate reading from delivery but is not connected to the pipeline yet.
 
 ## Kafka producer
 
@@ -362,9 +362,19 @@ At 50,000 incoming events per second and 30,000 deliveries per second, the backl
 
 ![Incoming and outgoing rates and backlog over time](images/backlog.svg)
 
-The [transaction limits](#transaction-buffering) apply to a single pending batch. The following queue and disk policies are planned.
+The [transaction limits](#transaction-buffering) apply to a single pending batch. [`relay.EventBuffer`](../internal/relay/buffer.go) bounds queued events across transactions. It is a FIFO queue with separate event and byte limits. No reader or worker uses it yet, and `pipeline.buffer_size` does not configure it.
 
-Bound queued events by count and bytes. Slow intake while maintaining replication heartbeats and safe feedback. Spool large transactions within a disk budget or stop safely. Monitor delivery failures, queue saturation, lag, retained WAL bytes, slot health and free disk space.
+| Situation | Behavior |
+| --- | --- |
+| Either limit is reached | `AddEvent` waits. Writers take turns, so a small event cannot overtake a large one. |
+| An event exceeds the whole byte limit | `AddEvent` returns `ErrEventTooLarge` at once. Stop the stream. Skipping the event would lose it. |
+| `RemoveEvent` returns an event | Its capacity is free. Events in delivery no longer count. |
+| Context canceled | The waiting call returns the context error and leaves the queue unchanged. |
+| `CloseBuffer` | Writers get `ErrBufferClosed`. Readers drain the remaining events first. |
+
+The byte count covers text fields, payload, header keys and header values. Go adds memory overhead per event, which the event limit bounds.
+
+The following policies are planned. Slow intake while maintaining replication heartbeats and safe feedback. Spool large transactions within a disk budget or stop safely. Monitor delivery failures, queue saturation, lag, retained WAL bytes, slot health and free disk space.
 
 ## Retention and replay
 

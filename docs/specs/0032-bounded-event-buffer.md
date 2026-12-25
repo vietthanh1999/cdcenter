@@ -35,12 +35,12 @@ Chia sự kiện cho worker thuộc [#33](https://github.com/vietthanh1999/cdcon
 
 ## 7. Tiêu chí nghiệm thu
 
-- [ ] Không giới hạn nào bị vượt khi nhiều bên ghi và đọc dùng payload có kích thước khác nhau.
-- [ ] Lấy sự kiện ra trả lại chỗ và cho bên ghi đang chờ tiếp tục, với cả giới hạn số lượng và byte.
-- [ ] Đóng hàng đợi giải phóng mọi bên ghi và bên đọc đang chờ. Sự kiện đã nhận vẫn đọc được.
-- [ ] Hủy context dừng thao tác đang chờ mà không đổi nội dung hàng đợi.
-- [ ] Sự kiện quá lớn bị từ chối ngay. Giới hạn không dương bị từ chối khi khởi tạo.
-- [ ] Sự kiện ra theo đúng thứ tự vào và giữ nguyên tham chiếu giao dịch.
+- [x] Không giới hạn nào bị vượt khi nhiều bên ghi và đọc dùng payload có kích thước khác nhau.
+- [x] Lấy sự kiện ra trả lại chỗ và cho bên ghi đang chờ tiếp tục, với cả giới hạn số lượng và byte.
+- [x] Đóng hàng đợi giải phóng mọi bên ghi và bên đọc đang chờ. Sự kiện đã nhận vẫn đọc được.
+- [x] Hủy context dừng thao tác đang chờ mà không đổi nội dung hàng đợi.
+- [x] Sự kiện quá lớn bị từ chối ngay. Giới hạn không dương bị từ chối khi khởi tạo.
+- [x] Sự kiện ra theo đúng thứ tự vào và giữ nguyên tham chiếu giao dịch.
 
 ## 8. Chiến lược kiểm thử
 
