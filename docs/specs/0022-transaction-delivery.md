@@ -30,10 +30,13 @@ Không tính chuỗi giao dịch liên tục hoặc cập nhật slot. Hủy l�
 
 - [x] Callback đến muộn, trùng hoặc đảo thứ tự không làm hoàn tất nhầm giao dịch.
 - [x] Lỗi định tuyến, mã hóa hoặc tra schema không đưa dòng lỗi vào hàng đợi. Các dòng đã nhận vẫn được đối chiếu.
+- [x] Khi broker xác nhận, mỗi dòng đã nhận có đúng một kết quả khớp giao dịch, chỉ số dòng và mã sự kiện.
 
 ## 8. Chiến lược kiểm thử
 
 Chạy `go test -race ./internal/relay ./internal/sink/kafka`. Kiểm tra `TestDelayedFailureStaysWithOriginalTransaction`, `TestPartialSubmissionFailsTransaction` và `TestSchemaLookupFailureStopsSubmissionBeforeEnqueue`. Dùng `make kafka-check` để kiểm tra ACK thật.
+
+`TestProducerDelivery` đối chiếu từng kết quả từ broker thật.
 
 ## 9. Rủi ro và khả năng tương thích
 

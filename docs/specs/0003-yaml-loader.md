@@ -30,10 +30,14 @@ Không kiểm tra kết nối thật hoặc tự tạo tài nguyên đích.
 
 - [x] Chuỗi DSN chứa dấu hai chấm, ký tự thăng và xuống dòng vẫn giữ nguyên giá trị.
 - [x] Biến thiếu hoặc trường viết sai gây lỗi mà không in giá trị bí mật.
+- [x] Cấu hình mẫu nạp đúng bảng outbox, broker và thiết lập producer.
+- [x] Tệp thiếu, YAML sai cú pháp và biến chưa đặt trả về lỗi nêu rõ nguyên nhân.
 
 ## 8. Chiến lược kiểm thử
 
 Chạy `go test ./internal/config`. Dùng `TestLoadExample` và `TestExpandValues` cho dữ liệu hợp lệ, `TestLoadErrors` và `TestRejectUnknownConfigFields` cho lỗi.
+
+`TestLoadExample` đối chiếu từng trường. `TestLoadErrors` kiểm tra nội dung của từng lỗi.
 
 ## 9. Rủi ro và khả năng tương thích
 

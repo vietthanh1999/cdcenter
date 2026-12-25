@@ -30,10 +30,13 @@ Không tự xóa, đặt lại hoặc đẩy tiến độ của slot. Không xu�
 
 - [x] Mở lại slot tương thích bảo toàn vị trí đã xác nhận.
 - [x] Slot vật lý, đang có consumer khác hoặc có trạng thái WAL không an toàn đều bị từ chối.
+- [x] Slot dùng plugin khác, thuộc cơ sở dữ liệu khác hoặc là slot tạm bị từ chối với lỗi gợi ý cách xử lý.
 
 ## 8. Chiến lược kiểm thử
 
 Chạy `make postgres-check`. Kiểm tra `TestSlotReopenPreservesProgress`, `TestSlotRejectsPhysical`, `TestSlotRejectsActiveConsumer` và `TestSlotPositionValidation`.
+
+`TestSlotPositionValidation` thử riêng từng trạng thái không tương thích.
 
 ## 9. Rủi ro và khả năng tương thích
 

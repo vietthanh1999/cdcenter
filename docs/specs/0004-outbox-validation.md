@@ -30,10 +30,13 @@ Không xác minh sự tồn tại của bảng, publication hay broker.
 
 - [x] Cấu hình mẫu và ánh xạ cột tùy chỉnh hợp lệ đều được chấp nhận.
 - [x] Tên trùng, giới hạn sai, danh sách tables kiểu cũ hoặc chọn khóa chính để phân vùng đều bị từ chối.
+- [x] Thiếu trường bắt buộc, bảng không có schema hoặc hai trường cùng một cột đều bị từ chối. Lỗi nêu đường dẫn trường và không chứa DSN.
 
 ## 8. Chiến lược kiểm thử
 
 Chạy `go test ./internal/config ./cmd/cdc`. So sánh `TestValidateExample` với `TestValidateConnector`, `TestValidateConfig` và kiểm tra lỗi DSN sau khi thay biến.
+
+`TestValidateConnector` thử từng trường và kiểm tra lỗi không lộ DSN.
 
 ## 9. Rủi ro và khả năng tương thích
 

@@ -30,10 +30,13 @@ Không tự động phát hành hoặc triển khai khi kiểm tra thành công.
 
 - [x] Chuỗi kiểm tra Go chạy thành công trên runner và có lệnh cục bộ tương ứng.
 - [x] Bước kiểm tra định dạng và kiểm thử trả mã lỗi khi phát hiện vi phạm.
+- [x] Phiên bản Go và Staticcheck được ghim. Mỗi bước CI của job Go có lệnh cục bộ tương ứng trong tài liệu.
 
 ## 8. Chiến lược kiểm thử
 
 Chạy `make check` và `make docs-check`. Đối chiếu `TestDocumentedCI` với workflow. Trong bản sao tạm, thêm lỗi định dạng rồi thử một test thất bại để kiểm tra mã thoát.
+
+`TestDocumentedCI` báo lỗi khi workflow, Makefile và hướng dẫn lệch nhau.
 
 ## 9. Rủi ro và khả năng tương thích
 
