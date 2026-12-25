@@ -35,11 +35,11 @@ Thành phần nằm trong `internal/app` và nhận luồng đọc qua một hà
 
 ## 7. Tiêu chí nghiệm thu
 
-- [ ] Dừng bình thường chờ việc đang giao, báo tiến độ đã xác nhận cho slot và nhả slot.
-- [ ] Dừng quá hạn không báo giao dịch dang dở và lần chạy sau nhận lại giao dịch đó.
-- [ ] Giao dịch đến sau yêu cầu dừng không được gửi và checkpoint không vượt qua nó.
-- [ ] Producer được đóng trước kết nối replication, kể cả khi quá hạn.
-- [ ] Lỗi của luồng, lỗi giao và lỗi đóng sink đều được trả về.
+- [x] Dừng bình thường chờ việc đang giao, báo tiến độ đã xác nhận cho slot và nhả slot.
+- [x] Dừng quá hạn không báo giao dịch dang dở và lần chạy sau nhận lại giao dịch đó.
+- [x] Giao dịch đến sau yêu cầu dừng không được gửi và checkpoint không vượt qua nó.
+- [x] Producer được đóng trước kết nối replication, kể cả khi quá hạn.
+- [x] Lỗi của luồng, lỗi giao và lỗi đóng sink đều được trả về.
 - [ ] SIGTERM hoặc SIGINT gửi tới tiến trình `cdc` kích hoạt trình tự này. Phụ thuộc vào luồng chạy trong CLI.
 
 ## 8. Chiến lược kiểm thử
