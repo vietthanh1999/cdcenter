@@ -76,3 +76,8 @@ e2e-check:
 	trap 'docker compose down -v' EXIT; \
 	docker compose up -d --wait kafka; \
 	CDC_TEST_KAFKA_BROKER="127.0.0.1:$$CDC_KAFKA_PORT" go test -race -count=1 -tags 'integration e2e' -run '^TestOutboxDelivery$$' ./tests/capture
+
+.PHONY: docker-check
+docker-check:
+	docker build -t $(or $(IMAGE),cdconnector:local) .
+	./dev/scripts/check-image.sh $(or $(IMAGE),cdconnector:local)

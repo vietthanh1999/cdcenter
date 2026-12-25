@@ -17,6 +17,20 @@ Configuration validated. Connectors: 1. Streaming is not available yet.
 
 On success, stderr receives one JSON record per connector with time, level, message, component and connector name. An invalid configuration exits with status 1. No connector is reported as validated until all checks pass.
 
+## Production image
+
+Build the image from the repository root, then mount a configuration file at `/etc/cdconnector/config.yaml`, the path read by the default command.
+
+```sh
+docker build -t cdconnector:local .
+docker run --rm \
+  -e POSTGRES_DSN='postgres://localhost/commerce' \
+  -v "$PWD/configs/example.yaml:/etc/cdconnector/config.yaml:ro" \
+  cdconnector:local
+```
+
+The container validates the configuration and exits, like the local binary. Pass credentials through environment variables referenced in the YAML. The process runs as UID 65532, so that user must be able to read the mounted file. The image includes public CA certificates and has no shell. Run `make docker-check` to build it and test these properties.
+
 ## Checkpoint tests
 
 Run `go test -race -count=1 ./internal/checkpoint` to exercise the [per-session progress rules](architecture.md#checkpoints-and-recovery) without services. Tests cover independent connectors, duplicate and stale updates, in-flight feedback and concurrent snapshots.
@@ -66,6 +80,7 @@ The [documentation workflow](../.github/workflows/docs.yml) also runs `make docs
 | `make kafka-check` | Start Kafka and verify producer delivery with the race detector. |
 | `make postgres-check` | Start PostgreSQL and test SQL, replication connections, outbox publications, logical slots, streaming and pgoutput decoding with the race detector. |
 | `make capture-check` | Verify committed outbox capture in a fresh PostgreSQL 17 Testcontainers instance with the race detector. |
+| `make docker-check` | Build the production image and run its smoke test. |
 | `make dev-check` | Start the local stack and run the transaction checks. |
 | `make dev-down` | Stop the local stack while retaining volumes. |
 

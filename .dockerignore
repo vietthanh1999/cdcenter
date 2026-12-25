@@ -1,0 +1,10 @@
+# Allow only build inputs, so local secrets never enter the build context.
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+**/*_test.go
+**/testdata
+**/.DS_Store
+**/.env*
