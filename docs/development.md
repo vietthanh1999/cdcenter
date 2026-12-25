@@ -140,6 +140,8 @@ The test removes the temporary services and Kafka volume. Run `make capture-chec
 
 Run `make kafka-check` with Docker Compose. The [integration test](../internal/sink/kafka/producer_integration_test.go) creates a temporary topic with three partitions and sends `OrderPaid` and `OrderShipped` with different event IDs through a custom topic template. An independent consumer verifies that both records carry key `1001` and arrive in order on the same partition. The relay waits for broker callbacks before closing the producer and checks each transaction reference, row index and event ID. A second attempt sends the payment again, then encounters invalid JSON. The test verifies that the accepted payment reaches Kafka with its headers and the transaction still fails. The consumer checks all three envelopes and their headers. The test deletes its topic. Run `make dev-down` to stop the services.
 
+The [batching test](../internal/sink/kafka/batching_integration_test.go) in the same target sends 300 events with each compression mode. A consumer reads them back in order. The test then inspects the stored batches for the codec, the record count and the configured size limit.
+
 The target uses `127.0.0.1:29092` by default. Set `CDC_KAFKA_PORT` before starting Compose to change the host port. The example connector’s `kafka:9092` address is for the Compose network.
 
 Run `go test -count=1 ./internal/encoding ./internal/config` to compare default and explicit JSON against the [golden fixture](../internal/encoding/testdata/order-paid.json) and check offline format validation. The fixture covers a nested payload, an integer above 2⁵³, a version and a UTC timestamp.
