@@ -1,6 +1,6 @@
 # CDConnector architecture
 
-**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract) and [tracks transaction delivery](#transaction-delivery) and [retries transient failures](#delivery-retry). The [Kafka producer](#kafka-producer) routes events by aggregate type and keys them by aggregate ID. The producer supports JSON by default and Avro with an external registry. The [checkpoint manager](#checkpoints-and-recovery) tracks progress in memory. The [ACK coordinator](#acknowledgment-coordination) advances it through fully delivered transactions. The stream reader [reports it to PostgreSQL](#status-feedback). Connecting these steps in the CLI remains on the [roadmap](../ROADMAP.md).
+**Scope through v1.0.0** · Relay application-authored transactional outbox events from PostgreSQL to Kafka. The CLI validates configuration offline. The PostgreSQL adapter builds [domain events](#domain-events) from committed transaction batches. The relay submits them through a [sink interface](#sink-contract) and [tracks transaction delivery](#transaction-delivery) and [retries transient failures](#delivery-retry). The [Kafka producer](#kafka-producer) routes events by aggregate type and keys them by aggregate ID. The producer supports JSON by default and Avro with an external registry. The [checkpoint manager](#checkpoints-and-recovery) tracks progress in memory. The [ACK coordinator](#acknowledgment-coordination) advances it through fully delivered transactions. The stream reader [reports it to PostgreSQL](#status-feedback) and [reconnects after a lost connection](#reconnection). Connecting these steps in the CLI remains on the [roadmap](../ROADMAP.md).
 
 ## Responsibilities
 
@@ -21,7 +21,7 @@ The current executable validates configuration and exits. The entry point constr
 | [internal/app](../internal/app) | Startup checks and reporting successful validation after the entire file passes |
 | [internal/observability](../internal/observability) | JSON logger construction with an injected writer |
 | [internal/config](../internal/config) | Typed YAML settings, environment expansion and local validation |
-| [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput, maps columns and buffers rows until commit and reports safe progress |
+| [internal/source/postgres](../internal/source/postgres) | Manages sessions, publications and logical slots, decodes pgoutput, maps columns and buffers rows until commit, reports safe progress and reconnects after a lost connection |
 | [internal/outbox](../internal/outbox) | Defines the application event, validates the envelope and parses optional headers |
 | [internal/checkpoint](../internal/checkpoint) | Tracks read, candidate and reported LSNs for one connector session |
 | [internal/relay](../internal/relay) | Defines the sink interface, submits committed batches, tracks per-record and transaction outcomes, retries transient failures and advances the candidate LSN in commit order |
@@ -87,7 +87,7 @@ Both operations read [pg_replication_slots](https://www.postgresql.org/docs/17/v
 
 ## Logical replication stream
 
-[Connections.ReadStream](../internal/source/postgres/stream.go) reads one existing slot and one publication on the dedicated replication session. Before starting, verify the insert-only publication and provision the slot if this is the first deployment. The reader calls `ReadSlotPosition` and starts [logical replication](https://www.postgresql.org/docs/17/protocol-replication.html) at the saved `confirmed_flush_lsn`. A missing or incompatible slot stops startup. Pass a [checkpoint session](#checkpoints-and-recovery) started at that same position. A session from an earlier connection returns `ErrStaleSession`.
+[Connections.ReadStream](../internal/source/postgres/stream.go) reads one existing slot and one publication on the dedicated replication session. Before starting, verify the insert-only publication and provision the slot if this is the first deployment. The reader calls `ReadSlotPosition` and starts [logical replication](https://www.postgresql.org/docs/17/protocol-replication.html) at the saved `confirmed_flush_lsn`. A missing or incompatible slot stops startup. Use [`RunEventStream`](#reconnection) to repeat these steps after a lost connection. Pass a [checkpoint session](#checkpoints-and-recovery) started at that same position. A session from an earlier connection returns `ErrStaleSession`.
 
 The reader requests `pgoutput` protocol version 1. It passes each WAL frame to a synchronous handler in receive order. The handler owns the copied payload and must return promptly and honor cancellation. While it runs, the reader cannot process another frame or answer a keepalive. The [decoder](#pgoutput-decoding) consumes these frames in order. The [transaction reader](#transaction-buffering) groups mapped inserts by commit boundary.
 
@@ -103,6 +103,27 @@ For example, start at 100 and receive transactions ending at 120 and 140. If onl
 - The slot stays still while the outbox is quiet, even if other tables write WAL. PostgreSQL 15 and later omit transactions without outbox inserts from the stream. Monitor retained WAL.
 
 Cancellation interrupts network I/O. Handler failures, malformed frames and server errors stop the reader. Once streaming starts, exit closes the replication session to release the slot. The caller still closes the connection pair and opens a fresh pair before retrying.
+
+### Reconnection
+
+[`postgres.RunEventStream`](../internal/source/postgres/reconnect.go) keeps events flowing across lost connections. For each connection it opens a new pair, validates the existing publication and slot, and starts a new checkpoint session at the slot's confirmed position. It never creates a publication or slot. Provision both first.
+
+The `startSession` callback runs once per connection and returns the event handler. Create the [ACK coordinator](#acknowledgment-coordination) there. A late result from an old connection then updates only the old session.
+
+For example, event 1 is confirmed and event 2 is waiting for Kafka when the connection drops. Event 3 is written during the outage. The new session receives events 2 and 3. A late acknowledgment of event 2 from the old session does not move the slot.
+
+| Condition | Handling |
+| --- | --- |
+| Network loss, server shutdown or startup, connection limit reached | Retry with a new connection. |
+| Slot held by another session | Retry until it is released. PostgreSQL may need time to notice that the old connection is gone. |
+| No server message for 60 seconds, despite a request for a reply | Treat the connection as lost. Time spent in the handler does not count. |
+| Missing slot or publication | Stop with `ErrSlotMissing` or `ErrPublicationMissing`. |
+| Slot confirmed beyond the previous session's candidate | Stop with `ErrSlotAdvanced`. Another consumer used the slot, so events may be missing. |
+| Invalid slot, incompatible publication, rejected credentials, invalid data or a handler error | Stop and return the error. |
+
+Waits follow the [delivery retry](#delivery-retry) policy, and `OnRetry` reports each cause. A session that lasts at least the maximum delay resets the wait. Each connection attempt is limited to 30 seconds. Attempts are unlimited, so alert on repeated retries. A slot that another consumer holds permanently also looks like a temporary failure.
+
+A normal PostgreSQL shutdown waits until the connected reader confirms all WAL sent to it. Stop the connector before planned maintenance. Otherwise an undelivered event, or later WAL from outside the outbox on an [idle slot](https://github.com/vietthanh1999/cdconnector/issues/95), can delay the shutdown until the service manager forces it. The stream then resumes from the confirmed position.
 
 ## pgoutput decoding
 
@@ -215,7 +236,7 @@ The sink marks transient errors with `relay.ErrTransient`. If one attempt has bo
 
 A retry resumes each affected aggregate at its first failed row. For rows A1, B1 and A2, a failure of A1 sends A1 and A2 again but not B1. A2 can appear twice, and the final copies are in source order. The franz-go client also retries within its delivery timeout. The relay waits for that final outcome, so two copies of a row are never in flight together.
 
-Retries block the caller. Inside a `ReadEvents` handler they also block [status feedback](#status-feedback). PostgreSQL can close the connection when an outage exceeds `wal_sender_timeout`, 60 seconds by default. The slot stays in place and the events stream again after a reconnect. A [bounded buffer](https://github.com/vietthanh1999/cdconnector/issues/32) is planned to separate reading from delivery.
+Retries block the caller. Inside a `ReadEvents` handler they also block [status feedback](#status-feedback). PostgreSQL can close the connection when an outage exceeds `wal_sender_timeout`, 60 seconds by default. The slot stays in place and the events stream again after a [reconnection](#reconnection). A [bounded buffer](https://github.com/vietthanh1999/cdconnector/issues/32) is planned to separate reading from delivery.
 
 ## Kafka producer
 
@@ -330,6 +351,7 @@ A permanently failed row therefore holds the candidate. [Delivery retry](#delive
 | Before commit | No business event becomes eligible for delivery. |
 | After commit and before Kafka confirmation | Resume from the last safe slot position and retry pending events. |
 | After Kafka ACK and before checkpoint feedback | The same event may arrive again. Preserve its original ID. |
+| Lost PostgreSQL connection | [Reconnect](#reconnection) with a new session at the confirmed position. |
 | Missing WAL or invalid slot | Stop and report the gap. Reconcile retained history before resuming. |
 
 At-least-once delivery requires a valid slot and retained WAL from the agreed start point. Consumers should persist the event ID and the resulting state change atomically where possible. An idempotent Kafka producer alone cannot eliminate replay after process restarts.

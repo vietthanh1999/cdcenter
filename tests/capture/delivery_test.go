@@ -79,57 +79,59 @@ func checkSlotFeedback(t *testing.T, connector config.Connector, want pglogrepl.
 		t.Fatal(err)
 	}
 	defer producer.CloseSink(ctx)
-	reader, err := postgres.OpenSessions(ctx, connector.Source.DSN)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reader.CloseSessions(context.Background())
 	observer, err := pgx.Connect(ctx, connector.Source.DSN)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer observer.Close(context.Background())
-	start, err := reader.ReadSlotPosition(ctx, connector.Source.Slot)
-	if err != nil || start >= want {
-		t.Fatalf("slot starts at %s before %s, error %v", start, want, err)
+	readPosition := func() pglogrepl.LSN {
+		t.Helper()
+		var text string
+		if err := observer.QueryRow(ctx, "SELECT confirmed_flush_lsn::text FROM pg_replication_slots WHERE slot_name=$1", connector.Source.Slot).Scan(&text); err != nil {
+			t.Fatal(err)
+		}
+		position, err := pglogrepl.ParseLSN(text)
+		if err != nil || position > want {
+			t.Fatalf("slot confirmed %s beyond %s, error %v", text, want, err)
+		}
+		return position
 	}
-	progress := checkpoint.StartSession(uint64(start))
-	coordinator := relay.StartCoordinator(connector.Name, progress)
+	confirmed := readPosition()
+	if confirmed == want {
+		t.Fatal("the slot has no history to deliver")
+	}
+	startSession := func(progress *checkpoint.Manager) postgres.EventHandler {
+		coordinator := relay.StartCoordinator(connector.Name, progress)
+		return func(ctx context.Context, batch postgres.EventBatch) error {
+			ref := relay.TransactionRef{Connector: connector.Name, XID: batch.XID, EndLSN: uint64(batch.EndLSN)}
+			if err := coordinator.RegisterTransaction(ref, len(batch.Events)); err != nil {
+				return err
+			}
+			results, err := relay.DeliverTransaction(ctx, producer, ref, batch.Events, relay.BuildRetryPolicy())
+			if err != nil {
+				return err
+			}
+			for _, result := range results {
+				if err := coordinator.ApplyDeliveryResult(result); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}
 	streamCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	done := make(chan error, 1)
 	go func() {
-		done <- reader.ReadEvents(streamCtx, connector.Source, connector.Outbox, postgres.TransactionLimits{MaxRows: 10, MaxBytes: 65536}, progress,
-			func(ctx context.Context, batch postgres.EventBatch) error {
-				ref := relay.TransactionRef{Connector: connector.Name, XID: batch.XID, EndLSN: uint64(batch.EndLSN)}
-				if err := coordinator.RegisterTransaction(ref, len(batch.Events)); err != nil {
-					return err
-				}
-				results, err := relay.DeliverTransaction(ctx, producer, ref, batch.Events, relay.BuildRetryPolicy())
-				if err != nil {
-					return err
-				}
-				for _, result := range results {
-					if err := coordinator.ApplyDeliveryResult(result); err != nil {
-						return err
-					}
-				}
-				return nil
-			})
+		done <- postgres.RunEventStream(streamCtx, connector.Source, connector.Outbox, postgres.TransactionLimits{MaxRows: 10, MaxBytes: 65536}, relay.BuildRetryPolicy(), startSession)
 	}()
-	for confirmed := start; confirmed != want; {
+	for confirmed != want {
 		select {
 		case err := <-done:
 			t.Fatalf("stream stopped at %s: %v", confirmed, err)
 		case <-time.After(50 * time.Millisecond):
 		}
-		var text string
-		if err := observer.QueryRow(ctx, "SELECT confirmed_flush_lsn::text FROM pg_replication_slots WHERE slot_name=$1", connector.Source.Slot).Scan(&text); err != nil {
-			t.Fatal(err)
-		}
-		if confirmed, err = pglogrepl.ParseLSN(text); err != nil || confirmed > want {
-			t.Fatalf("slot confirmed %s beyond %s, error %v", text, want, err)
-		}
+		confirmed = readPosition()
 	}
 	stop()
 	if err := <-done; !errors.Is(err, context.Canceled) {

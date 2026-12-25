@@ -29,14 +29,55 @@ func BuildRetryPolicy() RetryPolicy {
 	return RetryPolicy{InitialDelay: 200 * time.Millisecond, MaxDelay: 30 * time.Second}
 }
 
+// Backoff tracks the growing wait for one sequence of attempts. It is not safe
+// for concurrent use.
+type Backoff struct {
+	policy RetryPolicy
+	delay  time.Duration
+}
+
+func BuildBackoff(policy RetryPolicy) (*Backoff, error) {
+	if policy.InitialDelay <= 0 || policy.MaxDelay < policy.InitialDelay {
+		return nil, errors.New("relay: retry delays must be positive and ordered")
+	}
+	return &Backoff{policy: policy, delay: policy.InitialDelay}, nil
+}
+
+// WaitBackoff reports the cause, waits and doubles the next delay up to the limit.
+// It returns early only when ctx ends.
+func (b *Backoff) WaitBackoff(ctx context.Context, cause error) error {
+	// Keep at least half the delay so jitter cannot cause a tight loop.
+	wait := b.delay/2 + rand.N(b.delay-b.delay/2+1)
+	if b.policy.OnRetry != nil {
+		b.policy.OnRetry(cause, wait)
+	}
+	if b.delay > b.policy.MaxDelay/2 {
+		b.delay = b.policy.MaxDelay
+	} else {
+		b.delay *= 2
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+// ResetBackoff returns to the initial delay after a sustained recovery.
+func (b *Backoff) ResetBackoff() { b.delay = b.policy.InitialDelay }
+
 // DeliverTransaction submits a committed batch and retries transient failures
 // until every row is delivered. On success it returns one result per row in
 // source order. A permanent failure or cancellation returns no results, so the
 // caller has nothing to acknowledge. Rows accepted before cancellation may still
 // be in flight. Drain or close the sink before reusing their event data.
 func DeliverTransaction(ctx context.Context, sink Sink, source TransactionRef, events []outbox.Event, policy RetryPolicy) ([]DeliveryResult, error) {
-	if policy.InitialDelay <= 0 || policy.MaxDelay < policy.InitialDelay {
-		return nil, errors.New("relay: retry delays must be positive and ordered")
+	backoff, err := BuildBackoff(policy)
+	if err != nil {
+		return nil, err
 	}
 	delivered := make([]DeliveryResult, len(events))
 	rows := make([]int, len(events))
@@ -44,7 +85,6 @@ func DeliverTransaction(ctx context.Context, sink Sink, source TransactionRef, e
 		rows[i] = i
 		delivered[i] = DeliveryResult{Transaction: source, Index: i, EventID: event.ID}
 	}
-	delay := policy.InitialDelay
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -63,22 +103,8 @@ func DeliverTransaction(ctx context.Context, sink Sink, source TransactionRef, e
 		if len(rows) == 0 {
 			continue
 		}
-		// Keep at least half the delay so jitter cannot cause a tight loop.
-		wait := delay/2 + rand.N(delay-delay/2+1)
-		if policy.OnRetry != nil {
-			policy.OnRetry(err, wait)
-		}
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return nil, ctx.Err()
-		case <-timer.C:
-		}
-		if delay > policy.MaxDelay/2 {
-			delay = policy.MaxDelay
-		} else {
-			delay *= 2
+		if err := backoff.WaitBackoff(ctx, err); err != nil {
+			return nil, err
 		}
 	}
 }

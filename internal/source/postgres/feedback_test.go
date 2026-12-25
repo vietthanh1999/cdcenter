@@ -35,12 +35,12 @@ func openFakeStream(t *testing.T) (*pgconn.PgConn, net.Conn) {
 	return conn, server
 }
 
-func startFrames(t *testing.T, conn *pgconn.PgConn, progress *checkpoint.Manager, interval time.Duration, handle func(context.Context, pglogrepl.XLogData) error) <-chan error {
+func startFrames(t *testing.T, conn *pgconn.PgConn, progress *checkpoint.Manager, timing streamTiming, handle func(context.Context, pglogrepl.XLogData) error) <-chan error {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	done := make(chan error, 1)
-	go func() { done <- receiveFrames(ctx, conn, progress, interval, handle) }()
+	go func() { done <- receiveFrames(ctx, conn, progress, timing, handle) }()
 	return done
 }
 
@@ -78,7 +78,7 @@ func TestServerRequestReceivesPromptStatus(t *testing.T) {
 	conn, server := openFakeStream(t)
 	progress := checkpoint.StartSession(100)
 	// Only the server request can trigger a status within the test deadline.
-	startFrames(t, conn, progress, time.Hour, discardFrame)
+	startFrames(t, conn, progress, streamTiming{status: time.Hour, silence: time.Hour}, discardFrame)
 	keepalive := make([]byte, 18)
 	keepalive[0] = 'k'
 	binary.BigEndian.PutUint64(keepalive[1:], 500) // Advertised WAL is not safe progress.
@@ -98,7 +98,7 @@ func TestServerRequestReceivesPromptStatus(t *testing.T) {
 func TestIdleStreamSendsPeriodicStatus(t *testing.T) {
 	conn, server := openFakeStream(t)
 	progress := checkpoint.StartSession(100)
-	startFrames(t, conn, progress, 5*time.Millisecond, discardFrame)
+	startFrames(t, conn, progress, streamTiming{status: 5 * time.Millisecond, silence: time.Hour}, discardFrame)
 	expectStatus(t, server, 100)
 	expectStatus(t, server, 100)
 	if err := progress.UpdateReadLSN(150); err != nil {
@@ -122,7 +122,7 @@ func TestIdleStreamSendsPeriodicStatus(t *testing.T) {
 func TestStatusPreservesPartialFrame(t *testing.T) {
 	conn, server := openFakeStream(t)
 	received := make(chan string, 1)
-	startFrames(t, conn, checkpoint.StartSession(100), 5*time.Millisecond, func(_ context.Context, frame pglogrepl.XLogData) error {
+	startFrames(t, conn, checkpoint.StartSession(100), streamTiming{status: 5 * time.Millisecond, silence: time.Hour}, func(_ context.Context, frame pglogrepl.XLogData) error {
 		received <- string(frame.WALData)
 		return nil
 	})
@@ -151,7 +151,7 @@ func TestFailedStatusKeepsReportedPosition(t *testing.T) {
 	if err := server.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := sendStatusFeedback(t.Context(), conn, progress); err == nil {
+	if err := sendStatusFeedback(t.Context(), conn, progress, false); err == nil {
 		t.Fatal("expected a write failure")
 	}
 	if got := progress.ReadProgress(); got.ReportedLSN != 100 || got.CandidateLSN != 120 {
@@ -163,8 +163,44 @@ func TestCancellationStopsIdleStream(t *testing.T) {
 	conn, _ := openFakeStream(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
-	err := receiveFrames(ctx, conn, checkpoint.StartSession(100), time.Hour, discardFrame)
+	err := receiveFrames(ctx, conn, checkpoint.StartSession(100), streamTiming{status: time.Hour, silence: time.Hour}, discardFrame)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("got %v, want deadline exceeded", err)
+	}
+}
+
+func TestSilentServerLosesConnection(t *testing.T) {
+	conn, server := openFakeStream(t)
+	handled := make(chan struct{})
+	timing := streamTiming{status: 5 * time.Millisecond, silence: 100 * time.Millisecond}
+	done := startFrames(t, conn, checkpoint.StartSession(100), timing, func(context.Context, pglogrepl.XLogData) error {
+		// A handler slower than the limit is not server silence.
+		time.Sleep(2 * timing.silence)
+		close(handled)
+		return nil
+	})
+	writeFrame(t, server, encodeFrame(append([]byte{'w'}, make([]byte, 25)...)))
+	<-handled
+	requested := false
+	status := make([]byte, 39)
+	for {
+		if _, err := io.ReadFull(server, status); err != nil {
+			break
+		}
+		requested = requested || status[38] == 1
+		select {
+		case err := <-done:
+			if !errors.Is(err, ErrTransient) || !requested {
+				t.Fatalf("error %v, reply requested %t", err, requested)
+			}
+			return
+		default:
+		}
+		if err := server.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := <-done; !errors.Is(err, ErrTransient) || !requested {
+		t.Fatalf("error %v, reply requested %t", err, requested)
 	}
 }

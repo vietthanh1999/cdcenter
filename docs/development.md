@@ -27,6 +27,10 @@ Run `go test -race -count=1 ./internal/relay` for [acknowledgment coordination](
 
 Run `go test -race -count=1 ./internal/source/postgres` to test [status feedback](architecture.md#status-feedback) against an in-memory server. Tests cover prompt replies, periodic updates, frames split across updates and failed writes. `make postgres-check` holds one delivery, confirms that the slot stays behind it, then reconnects without replaying acknowledged events.
 
+## Reconnection tests
+
+Run `go test -race -count=1 ./internal/source/postgres` to test how [reconnection](architecture.md#reconnection) classifies errors, retries an unreachable server and detects a silent one. `make postgres-check` ends the stream's server session during a held delivery and verifies which events return. It also covers a dropped slot, an advanced slot, a missing publication, a slot held by another consumer and failures that must not be retried.
+
 ## Project lint
 
 Run `make spec-check` to validate every [Vietnamese task spec](spec-first.md) and the nine-section [template](spec-template.md). The same tests run under `make lint`. Run `SPEC_BASE=origin/main make spec-check` to include commit order. For stacked branches, use the actual PR target in place of `origin/main`. The PR lint step supplies both commit IDs. Branch pushes check content only.

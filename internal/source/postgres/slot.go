@@ -82,7 +82,8 @@ func (s slotState) resolvePosition() (pglogrepl.LSN, error) {
 	case s.synced:
 		return 0, errors.New("postgres: synchronized standby slot, connect to the primary")
 	case s.active:
-		return 0, errors.New("postgres: active slot, check the existing replication consumer")
+		// The server can hold a slot briefly after its consumer disconnects.
+		return 0, fmt.Errorf("postgres: active slot, check the existing replication consumer (%w)", ErrTransient)
 	case s.invalid || !s.hasRestart || (s.wal != "reserved" && s.wal != "extended"):
 		return 0, errors.New("postgres: invalid slot or WAL is not reserved, check retained WAL and reconcile history")
 	}
@@ -99,7 +100,7 @@ func formatSlotError(ctx context.Context, operation string, err error) error {
 	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
-		return fmt.Errorf("postgres: cannot %s replication slot (SQLSTATE %s), check privileges and slot capacity", operation, pgErr.Code)
+		return formatConnectionLoss(fmt.Errorf("postgres: cannot %s replication slot (SQLSTATE %s), check privileges and slot capacity", operation, pgErr.Code), err)
 	}
-	return fmt.Errorf("postgres: cannot %s replication slot, check the connection", operation)
+	return formatConnectionLoss(fmt.Errorf("postgres: cannot %s replication slot, check the connection", operation), err)
 }

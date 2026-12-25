@@ -38,6 +38,8 @@
 
 **Retry policy** — The limits on the wait between attempts to deliver a transaction after a transient failure.
 
+**Exponential backoff** — A wait between attempts that grows after each failure up to a limit.
+
 **Replay** — Redelivery of a previously recorded event with its original identity.
 
 **Retention window** — The period for which historical events remain available for replay.

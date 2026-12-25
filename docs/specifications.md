@@ -53,6 +53,7 @@ The following 25 entries describe the implementation at [ab78dc3](https://github
 
 ## Spec-first work
 
+- [#28 · Tự kết nối lại PostgreSQL](specs/0028-postgres-reconnect.md)
 - [#27 · Gửi lại sự kiện với thời gian chờ tăng dần](specs/0027-delivery-retry.md)
 - [#26 · Gửi tiến độ an toàn về PostgreSQL](specs/0026-replication-feedback.md)
 - [Làm rõ lỗi và tên gọi của bộ điều phối ACK sau review PR #92](specs/ack-coordinator-review.md)

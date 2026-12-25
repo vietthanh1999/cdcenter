@@ -191,3 +191,25 @@ func TestInvalidRetryPolicy(t *testing.T) {
 		t.Fatalf("empty transaction: %v, %v", results, err)
 	}
 }
+
+func TestResetRestartsBackoffDelay(t *testing.T) {
+	var delays []time.Duration
+	backoff, err := relay.BuildBackoff(relay.RetryPolicy{InitialDelay: time.Millisecond, MaxDelay: 8 * time.Millisecond, OnRetry: func(_ error, delay time.Duration) {
+		delays = append(delays, delay)
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if err := backoff.WaitBackoff(t.Context(), relay.ErrTransient); err != nil {
+			t.Fatal(err)
+		}
+	}
+	backoff.ResetBackoff()
+	if err := backoff.WaitBackoff(t.Context(), relay.ErrTransient); err != nil {
+		t.Fatal(err)
+	}
+	if delays[2] < 2*time.Millisecond || delays[3] > time.Millisecond {
+		t.Fatalf("unexpected delays %v", delays)
+	}
+}
